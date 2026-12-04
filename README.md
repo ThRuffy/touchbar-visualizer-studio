@@ -26,6 +26,18 @@ sudo systemctl enable --now tb-visualizer.service
 - Открыть настройки: команда `tb` в терминале или ярлык **Touch Bar Visualizer Studio** в меню приложений.
 - Починить в один клик после любого обновления системы: команда **`tb-repair`** в терминале.
 
+## Автоматическая смена цвета от обоев (Noctalia / Matugen)
+
+Если вы используете **Noctalia Shell** (или `matugen`), визуализатор может автоматически подстраивать свой основной цвет под текущие обои:
+
+1. Скопируйте готовый шаблон из папки `extras/` в директорию шаблонов Noctalia:
+   ```bash
+   mkdir -p ~/.config/noctalia/templates
+   cp extras/noctalia-template.sh ~/.config/noctalia/templates/tb-visualizer.sh
+   chmod +x ~/.config/noctalia/templates/tb-visualizer.sh
+   ```
+2. Подключите его в настройках пользовательских шаблонов Noctalia — при каждой смене обоев цвет Touch Bar будет обновляться мгновенно и без перезапуска службы.
+
 ## Скриншоты интерфейса и всех 10 режимов
 
 ### Студия настроек (`tb`)
