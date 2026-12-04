@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import os, sys, time, json, fcntl, ctypes, signal, struct, colorsys, traceback, subprocess
 import numpy as np
+sys.path.insert(0, '/usr/lib/touchbar-visualizer')
+from oel_addon import render_pioneer_oel
 
 W, H = 60, 2170
 BARS = 60
@@ -208,6 +210,8 @@ def start_touch_listener(sudo_user, sudo_uid):
             open("/dev/shm/tb_touch.log", "w").write(f"ERR: {e}\n")
 
     threading.Thread(target=worker, daemon=True).start()
+
+
 
 def run_visualizer():
     start_touch_listener("qwlff", "1000")
@@ -599,6 +603,9 @@ def run_visualizer():
                     pk = int(peaks[i])
                     fb[y0:y0 + bw, max(3, mid - pk):max(4, mid - pk + 2)] = line_col
                     fb[y0:y0 + bw, min(W - 5, mid + pk - 2):min(W - 3, mid + pk)] = line_col
+
+        elif mode_name.startswith("oel_"):
+            render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W, rgb_to_u32)
 
         elif mode_name == "segments":
             step = max(3, vis_H // BARS)

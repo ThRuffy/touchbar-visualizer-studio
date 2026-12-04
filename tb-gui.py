@@ -18,6 +18,7 @@ MODES = [
     ("bars", "Классические столбики"),
     ("mirror_bars", "Симметричные столбики (от центра)"),
     ("segments", "Сегментированные блоки (Hi-Fi)"),
+    ("oel_studio", "Pioneer / Carrozzeria OEL (25 ретро-анимаций)"),
 ]
 
 DEFAULT_CFG = {
@@ -25,7 +26,7 @@ DEFAULT_CFG = {
     "custom_fill": False, "fill_color": "#006688", "bottom_dim": 1.0, "saturation": 0.55,
     "gain": 1.2, "bar_gap": 5, "show_buttons": True, "show_peaks": False,
     "line_thickness": 2, "wave_smooth": 2, "peak_fall": 1.2, "segments_count": 12,
-    "fl_timer_mode": "track", "fl_sharpness": 1.0, "fl_timer_w": 262, "fl_meter_w": 365, "matrix_speed": 1.0, "reflect_size": 0.4, "reflect_dim": 0.35, "old_display_on": True, "old_display": 0.45, "old_display_tint": "vfd_green", "ui_scale": 1.3, "ui_scale": 1.3,
+    "fl_timer_mode": "track", "fl_sharpness": 1.0, "fl_timer_w": 262, "fl_meter_w": 365, "matrix_speed": 1.0, "reflect_size": 0.4, "reflect_dim": 0.35, "old_display_on": True, "old_display": 0.45, "old_display_tint": "vfd_green", "oel_theme": "pioneer_cyan", "oel_speed": 1.0, "oel_bass": 1.0, "oel_pixel": 3, "oel_grid": 0.14, "ui_scale": 1.3, "ui_scale": 1.3,
 }
 
 def load_cfg():
@@ -210,7 +211,7 @@ def on_change(*_):
         "peak_fall": fall_var.get(), "segments_count": int(segs_var.get()),
         "fl_timer_mode": fl_timer_var.get(), "fl_sharpness": fl_sharp_var.get(),
         "fl_timer_w": int(fl_tw_var.get()), "fl_meter_w": int(fl_mw_var.get()),
-        "matrix_speed": mat_spd_var.get(), "reflect_size": ref_size_var.get(), "reflect_dim": ref_dim_var.get(), "old_display_on": old_disp_on_var.get(), "old_display": old_disp_var.get(), "old_display_tint": old_tint_var.get(),
+        "matrix_speed": mat_spd_var.get(), "reflect_size": ref_size_var.get(), "reflect_dim": ref_dim_var.get(), "old_display_on": old_disp_on_var.get(), "old_display": old_disp_var.get(), "old_display_tint": old_tint_var.get(), "oel_theme": oel_cmode_var.get(), "oel_scene": oel_scene_var.get(), "oel_color_mode": oel_cmode_var.get(), "oel_custom_color": oel_ccolor_var.get(), "oel_speed": oel_spd_var.get(), "oel_bass": oel_bass_var.get(), "oel_pixel": int(oel_px_var.get()), "oel_grid": oel_grid_var.get(),
     })
     save_cfg(cfg)
     refresh_dynamic_panels()
@@ -334,6 +335,76 @@ make_stepper(pnl_segs, "Количество сегментов Hi-Fi:", segs_va
 pnl_matrix = tk.Frame(dyn_container, bg="#181a1f")
 make_stepper(pnl_matrix, "Скорость цифрового дождя:", mat_spd_var, 0.3, 3.0, 0.1, is_int=False)
 
+pnl_oel = tk.LabelFrame(dyn_container, text=" PIONEER / CARROZZERIA OEL (25 СЦЕН) ", bg="#181a1f", fg="#00e5ff", padx=8, pady=6)
+OEL_LIST = [
+    ("oel_demo", "00. Авто-демо микс (все 25 сцен)"),
+    ("oel_dolphins", "01. Pioneer: Дельфины (прыжки и волны)"),
+    ("oel_highway", "02. Pioneer: Ночное шоссе (перспектива)"),
+    ("oel_starfield", "03. Pioneer: Звёздный гиперпрыжок"),
+    ("oel_city", "04. Pioneer: Ночной мегаполис (башни)"),
+    ("oel_f1", "05. Pioneer: Формула-1 (гоночная трасса)"),
+    ("oel_heli", "06. Pioneer: Вертолёт над заливом"),
+    ("oel_train", "07. Pioneer: Экспресс Синкансэн и Фудзи"),
+    ("oel_aquarium", "08. Pioneer: Подводный мир и пузырьки"),
+    ("oel_jet_hud", "09. Pioneer: Авиагоризонт и HUD истребителя"),
+    ("oel_sphere", "10. Carrozzeria: 3D-Глобус (вращение)"),
+    ("oel_cube", "11. Carrozzeria: 3D-Куб в перспективе"),
+    ("oel_tunnel", "12. Carrozzeria: Туннель гиперскорости"),
+    ("oel_terrain", "13. Carrozzeria: 3D-Ландшафт гор"),
+    ("oel_horses", "14. Kenwood: Скачущие лошади"),
+    ("oel_shuttle", "15. Kenwood: Старт космического шаттла"),
+    ("oel_satellite", "16. Kenwood: Спутник на орбите Земли"),
+    ("oel_lightning", "17. Sony Xplod: Плазменные молнии"),
+    ("oel_atom", "18. Sony Xplod: Атомный реактор"),
+    ("oel_sonar", "19. Sony Xplod: Ударная волна (Sonar)"),
+    ("oel_vu_meter", "20. Alpine: Стрелочные VU-метры"),
+    ("oel_speedo", "21. Alpine: Спидометр и тахометр"),
+    ("oel_surfer", "22. JVC: Серфер в трубе волны"),
+    ("oel_pyramids", "23. JVC: 3D-Пирамиды эквалайзера"),
+    ("oel_arcade", "24. Retro Arcade: Истребитель и астероиды"),
+]
+oel_scene_var = tk.StringVar(value=cfg.get("oel_scene", "oel_dolphins"))
+oel_cmode_var = tk.StringVar(value=cfg.get("oel_color_mode", "orig"))
+oel_ccolor_var = tk.StringVar(value=cfg.get("oel_custom_color", "#00e5ff"))
+oel_spd_var = tk.DoubleVar(value=float(cfg.get("oel_speed", 1.0)))
+oel_bass_var = tk.DoubleVar(value=float(cfg.get("oel_bass", 1.0)))
+oel_px_var = tk.IntVar(value=int(cfg.get("oel_pixel", 3)))
+oel_grid_var = tk.DoubleVar(value=float(cfg.get("oel_grid", 0.14)))
+
+tk.Label(pnl_oel, text="Выберите ретро-анимацию (1 из 25):", bg="#181a1f", fg="#abb2bf").pack(anchor="w")
+oel_lb = tk.Listbox(pnl_oel, height=7, bg="#21252b", fg="#00e5ff", selectbackground="#00e5ff", selectforeground="#181a1f", exportselection=False)
+oel_lb.pack(fill="x", pady=(2, 6))
+for idx_s, (sid, sname) in enumerate(OEL_LIST):
+    oel_lb.insert(tk.END, sname)
+    if sid == oel_scene_var.get():
+        oel_lb.selection_set(idx_s)
+        oel_lb.see(idx_s)
+def on_oel_lb(_ev=None):
+    sel = oel_lb.curselection()
+    if sel:
+        oel_scene_var.set(OEL_LIST[sel[0]][0])
+        on_change()
+oel_lb.bind("<<ListboxSelect>>", on_oel_lb)
+
+tk.Label(pnl_oel, text="Цвет этой анимации:", bg="#181a1f", fg="#abb2bf").pack(anchor="w")
+oel_c_row = tk.Frame(pnl_oel, bg="#181a1f")
+oel_c_row.pack(fill="x", pady=(2, 4))
+for cv, cl in [("orig", "Оригинал"), ("wallpaper", "Цвет обоев"), ("custom", "Свой цвет")]:
+    tk.Radiobutton(oel_c_row, text=cl, variable=oel_cmode_var, value=cv, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(side="left", padx=(0, 8))
+def pick_oel_custom():
+    from tkinter import colorchooser
+    c = colorchooser.askcolor(color=oel_ccolor_var.get(), title="Цвет люминофора OEL")[1]
+    if c:
+        oel_ccolor_var.set(c)
+        oel_cmode_var.set("custom")
+        on_change()
+tk.Button(oel_c_row, text="Палитра...", bg="#282c34", fg="#00e5ff", relief="flat", command=pick_oel_custom).pack(side="right")
+
+make_stepper(pnl_oel, "Скорость анимации сцены:", oel_spd_var, 0.2, 3.0, 0.1, is_int=False)
+make_stepper(pnl_oel, "Реакция на басы (0 = автономно):", oel_bass_var, 0.0, 2.0, 0.1, is_int=False)
+make_stepper(pnl_oel, "Размер пикселей OEL матрицы:", oel_px_var, 2, 5, 1, is_int=True)
+make_stepper(pnl_oel, "Подсветка неактивных точек:", oel_grid_var, 0.0, 0.5, 0.02, is_int=False)
+
 pnl_old_disp = tk.LabelFrame(dyn_container, text=" СТАРЫЙ ДИСПЛЕЙ (НЕАКТИВНЫЕ ЭЛЕМЕНТЫ) ", bg="#181a1f", fg="#56b6c2", padx=8, pady=6)
 old_disp_on_var = tk.BooleanVar(value=bool(cfg.get("old_display_on", True)))
 old_disp_var = tk.DoubleVar(value=float(cfg.get("old_display", 0.45)))
@@ -348,7 +419,7 @@ for t_val, t_lbl in [("vfd_green", "VFD Зелёный"), ("amber", "Янтар�
     tk.Radiobutton(tint_row, text=t_lbl, variable=old_tint_var, value=t_val, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(side="left", padx=(0, 6))
 
 def refresh_dynamic_panels():
-    for pnl in (pnl_fl, pnl_colors, pnl_wave, pnl_reflect, pnl_bars, pnl_segs, pnl_matrix):
+    for pnl in (pnl_fl, pnl_colors, pnl_wave, pnl_reflect, pnl_bars, pnl_segs, pnl_matrix, pnl_oel):
         pnl.pack_forget()
     m = mode_var.get()
     if m == "fl_studio":
@@ -367,6 +438,9 @@ def refresh_dynamic_panels():
         pnl_colors.pack(fill="x")
         pnl_bars.pack(fill="x", pady=(8, 0))
         pnl_segs.pack(fill="x", pady=(8, 0))
+    elif m.startswith("oel_"):
+        pnl_oel.pack(fill="x")
+        pass
     elif m in ("fire_eq", "synthwave"):
         pnl_bars.pack(fill="x")
     else:
