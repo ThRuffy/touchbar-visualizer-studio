@@ -13,8 +13,9 @@ optdepends=(
     'playerctl: управление плеером и таймер трека'
     'wireplumber: регулировка громкости свайпом'
 )
-source=('tb-visualizer.py' 'tb-gui.py' 'tb-visualizer.service' 'touchbar-visualizer.desktop' 'tb-repair' 'touchbar-visualizer.hook')
+source=('tb-visualizer.py' 'oel_addon.py' 'tb-gui.py' 'tb-visualizer.service' 'touchbar-visualizer.desktop' 'tb-repair' 'touchbar-visualizer.hook')
 sha256sums=('6d1d84bb9918732519de67c2b89ee06c1049832419665f81747b9a683e0fe23c'
+            '8d0b41e60853d3f4f04c5d1646284c03c1adc085649c5b1d7748fb7a4563f48f'
             '2d767d8ca7b8ab5b9799917f5a7716fbc3adb639e4c14c26e49be3ee19d06a0c'
             '40473d1d6c29e7a1dd05b0b90da8933041bedf01b21eeb4e1800e10a61cb0da4'
             'e2a7d09837a9e45a62b9cc5958aa363245cb570e65b3975af6db1b356fd474f2'
