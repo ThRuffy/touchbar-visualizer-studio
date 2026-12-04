@@ -1,2 +1,2 @@
 #!/bin/sh
-[ "$1" = "post" ] && systemctl restart tb-visualizer.service
+[ "$1" = "post" ] && sleep 10 && systemctl restart tb-visualizer.service
