@@ -26,39 +26,45 @@ sudo systemctl enable --now tb-visualizer.service
 - Открыть настройки: команда `tb` в терминале или ярлык **Touch Bar Visualizer Studio** в меню приложений.
 - Починить в один клик после любого обновления системы: команда **`tb-repair`** в терминале.
 
-## Скриншоты интерфейса и всех режимов
+## Скриншоты интерфейса и всех 10 режимов
 
 ### Студия настроек (`tb`)
 ![Студия настроек Touch Bar Visualizer](assets/gui_studio.png)
 
-### Все 10 режимов визуализации + эффект VFD (2170×60 px)
+### Все 10 режимов визуализации (2170×60 px)
 
 1. **FL Studio (Таймер + Осциллограмма + Peak Meter)**
    ![FL Studio](assets/mode_fl_studio.png)
-2. **Эффект старого дисплея (VFD / LCD)**
-   ![VFD Mode](assets/mode_vfd.png)
-3. **Гладкая волна**
+2. **Гладкая волна**
    ![Smooth Wave](assets/mode_smooth_wave.png)
-4. **Neon Pulse**
+3. **Neon Pulse**
    ![Neon Pulse](assets/mode_neon_pulse.png)
-5. **Волна от центра**
+4. **Волна от центра**
    ![Center Wave](assets/mode_center_wave.png)
-6. **Fire Equalizer**
+5. **Fire Equalizer**
    ![Fire Equalizer](assets/mode_fire_eq.png)
-7. **Retro Synthwave**
+6. **Retro Synthwave**
    ![Retro Synthwave](assets/mode_synthwave.png)
-8. **Cyber Matrix**
+7. **Cyber Matrix**
    ![Cyber Matrix](assets/mode_cyber_matrix.png)
-9. **Классические столбики**
+8. **Классические столбики**
    ![Classic Bars](assets/mode_classic_bars.png)
-10. **Симметричные столбики**
-    ![Mirror Bars](assets/mode_mirror_bars.png)
-11. **Сегментированные блоки (Hi-Fi)**
+9. **Симметричные столбики**
+   ![Mirror Bars](assets/mode_mirror_bars.png)
+10. **Сегментированные блоки (Hi-Fi)**
     ![Segmented Hi-Fi](assets/mode_segmented.png)
 
-## Тесты производительности (MacBook Pro, Arch Linux)
+## Тесты производительности
 
-Реальные замеры во время воспроизведения музыки (28 FPS, прямой DRM Dumb Buffer + Cava + evdev):
+### Тестовый стенд (`fastfetch`)
+* **Устройство:** MacBook Pro 13" 2017 with Touch Bar (`A1706`)
+* **ОС и ядро:** Arch Linux `x86_64` · Kernel `Linux 7.3.6-arch1-2`
+* **Окружение:** `Hyprland 0.57.2` (Wayland)
+* **Процессор:** `Intel Core i5-7267U` (4 потока @ 3.50 GHz)
+* **Графика:** `Intel Iris Plus Graphics 650` @ 1.05 GHz
+* **ОЗУ:** `8 ГБ` (`7.61 GiB`)
+
+### Замеры ресурсов во время воспроизведения музыки (28 FPS, DRM Dumb Buffer + Cava + evdev)
 
 | Компонент | Нагрузка на CPU | Потребление RAM | Примечание |
 | :--- | :---: | :---: | :--- |
