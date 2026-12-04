@@ -1,5 +1,5 @@
 pkgname=touchbar-visualizer-studio
-pkgver=1.2.0
+pkgver=1.3.0
 pkgrel=1
 pkgdesc="Real-time Apple Touch Bar audio visualizer (10 modes, FL Studio, VFD) and touch gesture controller"
 arch=('x86_64')
@@ -13,10 +13,12 @@ optdepends=(
     'playerctl: управление плеером и таймер трека'
     'wireplumber: регулировка громкости свайпом'
 )
-source=('tb-visualizer.py' 'oel_addon.py' 'tb-gui.py' 'tb-visualizer.service' 'touchbar-visualizer.desktop' 'tb-repair' 'touchbar-visualizer.hook')
+source=('tb-visualizer.py' 'oel_addon.py' 'oel_ticker.py' 'oel_custom.py' 'tb-gui.py' 'tb-visualizer.service' 'touchbar-visualizer.desktop' 'tb-repair' 'touchbar-visualizer.hook')
 sha256sums=('6d1d84bb9918732519de67c2b89ee06c1049832419665f81747b9a683e0fe23c'
-            '8d0b41e60853d3f4f04c5d1646284c03c1adc085649c5b1d7748fb7a4563f48f'
-            '2d767d8ca7b8ab5b9799917f5a7716fbc3adb639e4c14c26e49be3ee19d06a0c'
+            '8418968d716a79ebf528f610313d6a4e7a06e274ad472d5f12421896dc9486bd'
+            'ea3262898699669ba20b91bcc59030954b6013fa4beeb098fd3a045936ebd666'
+            'e4106665791400cbe5e24f680faf6c38986d9aded26dde9e4f4798ddd8c17005'
+            'a55a5c72f05f56be02cd0580de25be66c3e087a05f1cb2e2c195d3058291ad27'
             '40473d1d6c29e7a1dd05b0b90da8933041bedf01b21eeb4e1800e10a61cb0da4'
             'e2a7d09837a9e45a62b9cc5958aa363245cb570e65b3975af6db1b356fd474f2'
             '147d38f0c1153ea66b798c1c25d10ea4691e5bcb129d3d290e753e5aad7a173e'

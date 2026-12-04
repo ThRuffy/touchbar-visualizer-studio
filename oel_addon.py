@@ -1,3 +1,5 @@
+from oel_custom import render_custom_oel
+from oel_ticker import overlay_oel_ticker
 import numpy as np
 
 OEL_ORIG_RGB = {
@@ -35,6 +37,9 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
         all_ids = [k for k in OEL_ORIG_RGB if k != "oel_demo"]
         if now_m - st["demo_t"] > 10.0: st["demo_t"] = now_m; st["demo_idx"] = (st["demo_idx"] + 1) % len(all_ids)
         sc = all_ids[st["demo_idx"]]
+    if str(sc).startswith("custom:"):
+        render_custom_oel(fb, vis_H, sc.split(":", 1)[1], now_m, cfg, r_m, g_m, b_m, W, rgb_to_u32, overlay_oel_ticker)
+        return
     px_sz = max(2, min(5, int(cfg.get("oel_pixel", 3))))
     gh, gw = W // px_sz, max(20, vis_H // px_sz)
     grid = np.zeros((gw, gh), dtype=np.float32)
@@ -199,6 +204,7 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
             ay, ax = int((ai * 61 + np.sin(ph * 2.0 + ai) * 12) % gw), int(gh - 2 - ((ph * 12.0 + ai * 4) % max(4, gh - 5)))
             if 0 <= ay < gw and 4 <= ax < gh: grid[max(0, ay - 2):min(gw, ay + 3), max(4, ax - 1):min(gh, ax + 2)] = 0.85
 
+    overlay_oel_ticker(grid, now_m, cfg)
     cmode = cfg.get("oel_color_mode", "orig")
     if cmode == "orig": cr, cg, cb = OEL_ORIG_RGB.get(sc, (20, 235, 255))
     elif cmode == "wallpaper": cr, cg, cb = r_m, g_m, b_m

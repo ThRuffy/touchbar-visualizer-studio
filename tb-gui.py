@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+import sys
+sys.path.insert(0, '/usr/lib/touchbar-visualizer')
+from oel_custom import list_custom_scenes, import_custom_file, delete_custom_scene
 import os, json, subprocess
 import tkinter as tk
 from tkinter import colorchooser, font as tkfont, font as tkfont
@@ -26,7 +29,7 @@ DEFAULT_CFG = {
     "custom_fill": False, "fill_color": "#006688", "bottom_dim": 1.0, "saturation": 0.55,
     "gain": 1.2, "bar_gap": 5, "show_buttons": True, "show_peaks": False,
     "line_thickness": 2, "wave_smooth": 2, "peak_fall": 1.2, "segments_count": 12,
-    "fl_timer_mode": "track", "fl_sharpness": 1.0, "fl_timer_w": 262, "fl_meter_w": 365, "matrix_speed": 1.0, "reflect_size": 0.4, "reflect_dim": 0.35, "old_display_on": True, "old_display": 0.45, "old_display_tint": "vfd_green", "oel_theme": "pioneer_cyan", "oel_speed": 1.0, "oel_bass": 1.0, "oel_pixel": 3, "oel_grid": 0.14, "ui_scale": 1.3, "ui_scale": 1.3,
+    "fl_timer_mode": "track", "fl_sharpness": 1.0, "fl_timer_w": 262, "fl_meter_w": 365, "matrix_speed": 1.0, "reflect_size": 0.4, "reflect_dim": 0.35, "old_display_on": True, "old_display": 0.45, "old_display_tint": "vfd_green", "oel_theme": "pioneer_cyan", "oel_speed": 1.0, "oel_bass": 1.0, "oel_pixel": 3, "oel_grid": 0.14, "oel_ticker_mode": "always", "oel_ticker_speed": 22.0, "ui_scale": 1.3, "ui_scale": 1.3,
 }
 
 def load_cfg():
@@ -211,7 +214,7 @@ def on_change(*_):
         "peak_fall": fall_var.get(), "segments_count": int(segs_var.get()),
         "fl_timer_mode": fl_timer_var.get(), "fl_sharpness": fl_sharp_var.get(),
         "fl_timer_w": int(fl_tw_var.get()), "fl_meter_w": int(fl_mw_var.get()),
-        "matrix_speed": mat_spd_var.get(), "reflect_size": ref_size_var.get(), "reflect_dim": ref_dim_var.get(), "old_display_on": old_disp_on_var.get(), "old_display": old_disp_var.get(), "old_display_tint": old_tint_var.get(), "oel_theme": oel_cmode_var.get(), "oel_scene": oel_scene_var.get(), "oel_color_mode": oel_cmode_var.get(), "oel_custom_color": oel_ccolor_var.get(), "oel_speed": oel_spd_var.get(), "oel_bass": oel_bass_var.get(), "oel_pixel": int(oel_px_var.get()), "oel_grid": oel_grid_var.get(),
+        "matrix_speed": mat_spd_var.get(), "reflect_size": ref_size_var.get(), "reflect_dim": ref_dim_var.get(), "old_display_on": old_disp_on_var.get(), "old_display": old_disp_var.get(), "old_display_tint": old_tint_var.get(), "oel_theme": oel_cmode_var.get(), "oel_scene": oel_scene_var.get(), "oel_color_mode": oel_cmode_var.get(), "oel_custom_color": oel_ccolor_var.get(), "oel_speed": oel_spd_var.get(), "oel_bass": oel_bass_var.get(), "oel_pixel": int(oel_px_var.get()), "oel_grid": oel_grid_var.get(), "oel_ticker_mode": oel_tmode_var.get(), "oel_ticker_speed": oel_tspd_var.get(),
     })
     save_cfg(cfg)
     refresh_dynamic_panels()
@@ -385,6 +388,47 @@ def on_oel_lb(_ev=None):
         oel_scene_var.set(OEL_LIST[sel[0]][0])
         on_change()
 oel_lb.bind("<<ListboxSelect>>", on_oel_lb)
+ALL_OEL = list(OEL_LIST)
+def reload_oel_list(sel_id=None):
+    global ALL_OEL
+    ALL_OEL = list(OEL_LIST) + list_custom_scenes()
+    oel_lb.delete(0, tk.END)
+    cur = sel_id or oel_scene_var.get()
+    for i, (sid, sname) in enumerate(ALL_OEL):
+        oel_lb.insert(tk.END, sname)
+        if sid == cur:
+            oel_lb.selection_set(i)
+            oel_lb.see(i)
+def on_oel_lb2(_ev=None):
+    s = oel_lb.curselection()
+    if s and s[0] < len(ALL_OEL):
+        oel_scene_var.set(ALL_OEL[s[0]][0])
+        on_change()
+oel_lb.bind("<<ListboxSelect>>", on_oel_lb2)
+reload_oel_list()
+
+def add_custom_oel():
+    from tkinter import filedialog
+    paths = filedialog.askopenfilenames(title="Выберите GIF, видео или фото", filetypes=[("Анимации/Видео/Фото", "*.gif *.mp4 *.webm *.mkv *.avi *.mov *.webp *.png *.jpg *.jpeg"), ("Все файлы", "*.*")])
+    if paths:
+        last = None
+        for p in paths:
+            last = import_custom_file(p)
+        oel_scene_var.set(last)
+        reload_oel_list(last)
+        on_change()
+
+def del_custom_oel():
+    cur = oel_scene_var.get()
+    if str(cur).startswith("custom:") and delete_custom_scene(cur):
+        oel_scene_var.set("oel_dolphins")
+        reload_oel_list("oel_dolphins")
+        on_change()
+
+oel_c_row = tk.Frame(pnl_oel, bg="#181a1f")
+oel_c_row.pack(fill="x", pady=(0, 6))
+tk.Button(oel_c_row, text="+ Добавить свою (GIF/Видео/Фото)...", bg="#282c34", fg="#98c379", relief="flat", command=add_custom_oel).pack(side="left", fill="x", expand=True, padx=(0, 4))
+tk.Button(oel_c_row, text="Удалить", bg="#282c34", fg="#e06c75", relief="flat", command=del_custom_oel).pack(side="right")
 
 tk.Label(pnl_oel, text="Цвет этой анимации:", bg="#181a1f", fg="#abb2bf").pack(anchor="w")
 oel_c_row = tk.Frame(pnl_oel, bg="#181a1f")
@@ -403,6 +447,14 @@ tk.Button(oel_c_row, text="Палитра...", bg="#282c34", fg="#00e5ff", relie
 make_stepper(pnl_oel, "Скорость анимации сцены:", oel_spd_var, 0.2, 3.0, 0.1, is_int=False)
 make_stepper(pnl_oel, "Реакция на басы (0 = автономно):", oel_bass_var, 0.0, 2.0, 0.1, is_int=False)
 make_stepper(pnl_oel, "Размер пикселей OEL матрицы:", oel_px_var, 2, 5, 1, is_int=True)
+oel_tmode_var = tk.StringVar(value=cfg.get("oel_ticker_mode", "always"))
+oel_tspd_var = tk.DoubleVar(value=float(cfg.get("oel_ticker_speed", 22.0)))
+tk.Label(pnl_oel, text="Бегущая строка трека (Pioneer RDS/OEL):", bg="#181a1f", fg="#abb2bf").pack(anchor="w", pady=(4, 0))
+oel_t_row = tk.Frame(pnl_oel, bg="#181a1f")
+oel_t_row.pack(fill="x", pady=(2, 4))
+for tv, tl in [("always", "Всегда"), ("on_change", "При смене трека"), ("off", "Выкл.")]:
+    tk.Radiobutton(oel_t_row, text=tl, variable=oel_tmode_var, value=tv, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(side="left", padx=(0, 8))
+make_stepper(pnl_oel, "Скорость бегущей строки:", oel_tspd_var, 8.0, 50.0, 2.0, is_int=False)
 make_stepper(pnl_oel, "Подсветка неактивных точек:", oel_grid_var, 0.0, 0.5, 0.02, is_int=False)
 
 pnl_old_disp = tk.LabelFrame(dyn_container, text=" СТАРЫЙ ДИСПЛЕЙ (НЕАКТИВНЫЕ ЭЛЕМЕНТЫ) ", bg="#181a1f", fg="#56b6c2", padx=8, pady=6)
