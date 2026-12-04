@@ -32,7 +32,7 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
     bass, mid, high = float(np.mean(vals[:12])) / 255.0, float(np.mean(vals[12:36])) / 255.0, float(np.mean(vals[36:])) / 255.0
     spd, br = float(cfg.get("oel_speed", 1.0)), float(cfg.get("oel_bass", 1.0))
     st["phase"] += dt * spd * (1.0 + bass * br * 2.0); ph = st["phase"]
-    sc = cfg.get("oel_scene", "oel_dolphins") if mode_name == "oel_studio" else mode_name
+    sc = "oel_hotline" if mode_name == "oel_hotline" else (cfg.get("oel_scene", "oel_dolphins") if mode_name == "oel_studio" else mode_name)
     if sc == "oel_demo":
         all_ids = [k for k in OEL_ORIG_RGB if k != "oel_demo"]
         if now_m - st["demo_t"] > 10.0: st["demo_t"] = now_m; st["demo_idx"] = (st["demo_idx"] + 1) % len(all_ids)
@@ -43,6 +43,87 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
     px_sz = max(2, min(5, int(cfg.get("oel_pixel", 3))))
     gh, gw = W // px_sz, max(20, vis_H // px_sz)
     grid = np.zeros((gw, gh), dtype=np.float32)
+    if sc == "oel_hotline":
+        rgb = np.zeros((gw, gh, 3), dtype=np.float32)
+        wh = int(gh * 0.22)
+        sky_k = ("hm_sky", gw, gh, wh)
+        if sky_k not in st:
+            sk = np.zeros((gh, 3), dtype=np.float32)
+            for x in range(wh, gh):
+                f = (x - wh) / max(1.0, gh - 1.0 - wh)
+                if f < 0.45:
+                    k = f / 0.45
+                    sk[x] = [1.0 * (1 - k) + 0.96 * k, 0.42 * (1 - k) + 0.10 * k, 0.12 * (1 - k) + 0.52 * k]
+                else:
+                    k = (f - 0.45) / 0.55
+                    sk[x] = [0.96 * (1 - k) + 0.16 * k, 0.10 * (1 - k) + 0.02 * k, 0.52 * (1 - k) + 0.30 * k]
+            st[sky_k] = sk
+        rgb[:, wh:gh] = st[sky_k][wh:gh]
+        rgb[:, :wh] = [0.10, 0.01, 0.12]
+        rgb[:, wh] = [1.0, 0.30, 0.68]
+        off_b = int(ph * 16.0)
+        ib, cy = off_b // 16, -(off_b % 16)
+        while cy < gw:
+            bi = ib % 60
+            bw = int(st["bld_w"][bi])
+            bh = min(gh - wh - 2, max(4, int(st["bld_h"][bi] * 0.85 + bass * br * 2.5)))
+            y0, y1 = max(0, cy), min(gw, cy + bw - 1)
+            if y1 > y0 and bh > 2:
+                rgb[y0:y1, wh + 1:wh + 1 + bh] = [0.16, 0.02, 0.14]
+                neon = [1.0, 0.18, 0.65] if (bi % 2 == 0) else [1.0, 0.68, 0.14]
+                rgb[y0:y1, wh + bh] = neon
+                for wy in range(max(y0, cy + 2), y1 - 1, 2):
+                    for wx in range(wh + 2, wh + bh - 1, 2):
+                        if st["win_mask"][bi, (wx - wh) % 16, (wy - cy) % 22]:
+                            rgb[wy, wx] = neon
+                            rx = wh - 1 - (wx - wh) // 2
+                            if 0 <= rx < wh:
+                                rgb[wy, rx] = [neon[0] * 0.45, neon[1] * 0.45, neon[2] * 0.45]
+            cy += bw + 1
+            ib += 1
+        off_p = int(ph * 42.0)
+        py = -(off_p % 58)
+        dark = [0.03, 0.0, 0.05]
+        while py < gw + 14:
+            ph_h = min(gh - 2, wh + int((gh - wh) * 0.84))
+            for x_st in range(wh, ph_h + 1):
+                bend = int((x_st - wh) * 0.12)
+                y_tr = py + bend
+                for dy in (-1, 0, 1) if x_st < wh + 4 else (0, 1):
+                    if 0 <= y_tr + dy < gw:
+                        rgb[y_tr + dy, x_st] = dark
+            cy_top = py + int((ph_h - wh) * 0.12)
+            for dy in (-1, 0, 1, 2):
+                for dx in (-1, 0):
+                    if 0 <= cy_top + dy < gw and wh <= ph_h + dx < gh:
+                        rgb[cy_top + dy, ph_h + dx] = dark
+            for side in (-1, 1):
+                for leaf in range(1, 11):
+                    ly = cy_top + side * leaf
+                    lx_up = ph_h + (2 if leaf < 5 else 1) - (leaf // 3)
+                    lx_dn = ph_h - (leaf // 2)
+                    for lx in (lx_up, lx_up - 1, lx_dn):
+                        if 0 <= ly < gw and wh <= lx < gh:
+                            rgb[ly, lx] = dark
+            py += 58
+        t_mask = np.zeros((gw, gh), dtype=np.float32)
+        overlay_oel_ticker(t_mask, now_m, cfg)
+        if np.any(t_mask > 0.01):
+            rgb[:, max(0, gh - 9):gh] *= 0.25
+            rgb[t_mask > 0.5] = [1.0, 0.85, 0.20]
+        cmode = cfg.get("oel_color_mode", "orig")
+        if cmode != "orig":
+            lum = np.mean(rgb, axis=2, keepdims=True)
+            if cmode == "wallpaper": cr, cg, cb = r_m / 255.0, g_m / 255.0, b_m / 255.0
+            else:
+                hx = cfg.get("oel_custom_color", "#ff2d9b").lstrip("#")
+                cr, cg, cb = int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0
+            rgb = lum * np.array([cr, cg, cb], dtype=np.float32)
+        u32 = ((np.clip(rgb[:, :, 0] * 255, 0, 255).astype(np.uint32) << 16) | (np.clip(rgb[:, :, 1] * 255, 0, 255).astype(np.uint32) << 8) | np.clip(rgb[:, :, 2] * 255, 0, 255).astype(np.uint32))
+        up = np.repeat(np.repeat(u32, px_sz, axis=0), px_sz, axis=1)
+        uh, uw = min(vis_H, up.shape[0]), min(W, up.shape[1])
+        fb[:uh, :uw] = up[:uh, :uw]
+        return
 
     if sc == "oel_dolphins":
         hor = int(gh * 0.48)

@@ -4,6 +4,21 @@ import numpy as np
 sys.path.insert(0, '/usr/lib/touchbar-visualizer')
 from oel_addon import render_pioneer_oel
 
+import threading
+_PC_CACHE = {"txt": "", "pos": 0.0, "len": 0.0, "t": 0.0}
+def _pc_worker():
+    while True:
+        try:
+            out = subprocess.check_output(["playerctl", "metadata", "--format", "{{artist}} - {{title}}|{{position}}|{{mpris:length}}"], stderr=subprocess.DEVNULL, timeout=0.4).decode("utf-8", "ignore").strip()
+            parts = out.split("|")
+            _PC_CACHE["txt"] = parts[0] if len(parts) > 0 else ""
+            _PC_CACHE["pos"] = float(parts[1]) / 1e6 if len(parts) > 1 and parts[1].isdigit() else 0.0
+            _PC_CACHE["len"] = float(parts[2]) / 1e6 if len(parts) > 2 and parts[2].isdigit() else 0.0
+        except Exception:
+            _PC_CACHE["txt"] = ""
+        time.sleep(0.45)
+threading.Thread(target=_pc_worker, daemon=True).start()
+
 W, H = 60, 2170
 BARS = 60
 
@@ -469,8 +484,7 @@ def run_visualizer():
                 if now_m - draw_media_buttons.fl_last_poll > 0.35:
                     draw_media_buttons.fl_last_poll = now_m
                     try:
-                        cmd_p = (["sudo", "-u", sudo_user, "env", f"XDG_RUNTIME_DIR=/run/user/{sudo_uid}", "playerctl", "metadata", "--format", "{{status}}|{{position}}"] if sudo_user else ["playerctl", "metadata", "--format", "{{status}}|{{position}}"])
-                        out = subprocess.check_output(cmd_p, stderr=subprocess.DEVNULL, timeout=0.08).decode().strip()
+                        out = "" 
                         if "|" in out:
                             st, pos_us = out.split("|", 1)
                             draw_media_buttons.fl_mpris_playing = (st == "Playing")

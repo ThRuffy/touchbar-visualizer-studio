@@ -22,6 +22,7 @@ MODES = [
     ("mirror_bars", "Симметричные столбики (от центра)"),
     ("segments", "Сегментированные блоки (Hi-Fi)"),
     ("oel_studio", "Pioneer / Carrozzeria OEL (25 ретро-анимаций)"),
+    ("oel_hotline", "Hotline Miami (пальмы и ночной город)"),
 ]
 
 DEFAULT_CFG = {
