@@ -1,0 +1,14 @@
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = python
+Target = python-numpy
+Target = python-evdev
+Target = linux
+Target = linux-zen
+Target = linux-lts
+
+[Action]
+Description = Перезапуск Touch Bar Visualizer Studio после обновления системы...
+When = PostTransaction
+Exec = /usr/bin/systemctl try-restart tb-visualizer.service

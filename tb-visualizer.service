@@ -1,0 +1,12 @@
+[Unit]
+Description=Apple Touch Bar Audio Visualizer & Touch Controller
+After=multi-user.target sound.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/lib/touchbar-visualizer/tb-visualizer.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
