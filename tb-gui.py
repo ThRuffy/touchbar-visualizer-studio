@@ -1,0 +1,414 @@
+#!/usr/bin/env python3
+import os, json, subprocess
+import tkinter as tk
+from tkinter import colorchooser, font as tkfont, font as tkfont
+import numpy as np
+
+CFG_PATH = os.path.expanduser("~/.config/tb-visualizer.json")
+ERR_PATH = "/dev/shm/tb_error.log"
+
+MODES = [
+    ("fl_studio", "FL Studio (Таймер + Осциллограмма + Peak Meter)"),
+    ("smooth_wave", "Гладкая волна (непрерывная линия)"),
+    ("neon_pulse", "Neon Pulse (волна с зеркальным отражением)"),
+    ("center_wave", "Волна от центра (звуковая дорожка)"),
+    ("fire_eq", "Fire Equalizer (огненный тепловой спектр)"),
+    ("synthwave", "Retro Synthwave (ретро-сетка 80-х)"),
+    ("cyber_matrix", "Cyber Matrix (цифровой дождь от басов)"),
+    ("bars", "Классические столбики"),
+    ("mirror_bars", "Симметричные столбики (от центра)"),
+    ("segments", "Сегментированные блоки (Hi-Fi)"),
+]
+
+DEFAULT_CFG = {
+    "mode": "fl_studio", "use_noctalia": True, "color": "#00e5ff", "line_color": "#ffffff",
+    "custom_fill": False, "fill_color": "#006688", "bottom_dim": 1.0, "saturation": 0.55,
+    "gain": 1.2, "bar_gap": 5, "show_buttons": True, "show_peaks": False,
+    "line_thickness": 2, "wave_smooth": 2, "peak_fall": 1.2, "segments_count": 12,
+    "fl_timer_mode": "track", "fl_sharpness": 1.0, "fl_timer_w": 262, "fl_meter_w": 365, "matrix_speed": 1.0, "reflect_size": 0.4, "reflect_dim": 0.35, "old_display_on": True, "old_display": 0.45, "old_display_tint": "vfd_green", "ui_scale": 1.3, "ui_scale": 1.3,
+}
+
+def load_cfg():
+    cfg = dict(DEFAULT_CFG)
+    try:
+        if os.path.exists(CFG_PATH):
+            cfg.update(json.load(open(CFG_PATH, "r", encoding="utf-8")))
+    except Exception:
+        pass
+    return cfg
+
+def save_cfg(cfg):
+    os.makedirs(os.path.dirname(CFG_PATH), exist_ok=True)
+    with open(CFG_PATH + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+    os.replace(CFG_PATH + ".tmp", CFG_PATH)
+
+import sys, shutil, importlib.util
+
+def check_dependencies_screen():
+    missing_pkgs = []
+    missing_desc = []
+    for b_name, pkg_name, desc in [
+        ("cava", "cava", "Аудио-анализатор спектра (cava)"),
+        ("playerctl", "playerctl", "Управление плеером и таймером трека (playerctl)"),
+        ("wpctl", "wireplumber", "Регулировка громкости свайпом (wireplumber / wpctl)"),
+    ]:
+        if not shutil.which(b_name):
+            if pkg_name not in missing_pkgs: missing_pkgs.append(pkg_name)
+            missing_desc.append(f"• {desc}")
+
+    for m_name, pkg_name, desc in [
+        ("numpy", "python-numpy", "Библиотека матричной графики (python-numpy)"),
+        ("evdev", "python-evdev", "Драйвер сенсорных нажатий и свайпа (python-evdev)"),
+    ]:
+        if importlib.util.find_spec(m_name) is None:
+            if pkg_name not in missing_pkgs: missing_pkgs.append(pkg_name)
+            missing_desc.append(f"• {desc}")
+
+    has_tb_drm = False
+    if os.path.exists("/sys/class/drm"):
+        for name in os.listdir("/sys/class/drm"):
+            uev = f"/sys/class/drm/{name}/device/uevent"
+            if os.path.exists(uev) and "appletbdrm" in open(uev).read():
+                has_tb_drm = True
+                break
+    if not has_tb_drm:
+        missing_desc.append("• Модуль ядра appletbdrm (экран Apple Touch Bar не обнаружен)")
+
+    if not missing_desc:
+        return True
+
+    err_root = tk.Tk()
+    err_root.title("Touch Bar Visualizer Studio — Проверка системы")
+    err_root.configure(bg="#000000")
+    err_root.geometry("820x460")
+    box = tk.Frame(err_root, bg="#000000", padx=32, pady=28)
+    box.pack(fill="both", expand=True)
+
+    tk.Label(box, text="НЕ УСТАНОВЛЕНЫ НЕОБХОДИМЫЕ КОМПОНЕНТЫ", bg="#000000", fg="#ffffff", font=("sans-serif", 15, "bold"), anchor="w").pack(fill="x", pady=(0, 12))
+    tk.Label(box, text="Для работы визуализатора и сенсорного управления требуются следующие пакеты:", bg="#000000", fg="#cccccc", font=("sans-serif", 11), anchor="w").pack(fill="x", pady=(0, 12))
+    tk.Label(box, text="\n".join(missing_desc), bg="#000000", fg="#ffffff", font=("monospace", 11), justify="left", anchor="w").pack(fill="x", pady=(0, 18))
+
+    if missing_pkgs:
+        install_cmd = "sudo pacman -S --needed " + " ".join(missing_pkgs)
+        tk.Label(box, text="Скопируйте и выполните команду в терминале для установки:", bg="#000000", fg="#cccccc", font=("sans-serif", 11), anchor="w").pack(fill="x", pady=(0, 6))
+        cmd_entry = tk.Entry(box, bg="#111111", fg="#ffffff", insertbackground="#ffffff", font=("monospace", 12, "bold"), relief="solid", bd=1)
+        cmd_entry.insert(0, install_cmd)
+        cmd_entry.configure(state="readonly")
+        cmd_entry.pack(fill="x", ipady=8, pady=(0, 14))
+
+        btn_row = tk.Frame(box, bg="#000000")
+        btn_row.pack(fill="x")
+        lbl_copied = tk.Label(btn_row, text="", bg="#000000", fg="#ffffff", font=("sans-serif", 10))
+        def copy_cmd():
+            err_root.clipboard_clear()
+            err_root.clipboard_append(install_cmd)
+            err_root.update()
+            lbl_copied.configure(text="✓ Скопировано в буфер обмена!")
+        tk.Button(btn_row, text="📋 Скопировать команду установки", bg="#ffffff", fg="#000000", font=("sans-serif", 11, "bold"), relief="flat", padx=16, pady=8, command=copy_cmd).pack(side="left")
+        lbl_copied.pack(side="left", padx=14)
+
+    def retry():
+        err_root.destroy()
+        os.execv(sys.executable, [sys.executable] + sys.argv)
+    tk.Button(box, text="🔄 Проверить снова", bg="#222222", fg="#ffffff", font=("sans-serif", 10), relief="flat", padx=14, pady=6, command=retry).pack(anchor="w", pady=(18, 0))
+    err_root.mainloop()
+    return False
+
+if not check_dependencies_screen():
+    raise SystemExit(1)
+
+cfg = load_cfg()
+root = tk.Tk()
+root.title("Touch Bar Visualizer Studio")
+root.configure(bg="#181a1f")
+root.geometry("1130x820")
+
+top_bar = tk.Frame(root, bg="#181a1f")
+top_bar.pack(fill="x", padx=12, pady=(10, 4))
+
+def restart_service():
+    subprocess.Popen(["sudo", "systemctl", "restart", "tb-visualizer.service"])
+
+def toggle_service():
+    res = subprocess.run(["systemctl", "is-active", "tb-visualizer.service"], capture_output=True, text=True)
+    action = "stop" if res.stdout.strip() == "active" else "start"
+    subprocess.Popen(["sudo", "systemctl", action, "tb-visualizer.service"])
+
+tk.Button(top_bar, text="⏹ Остановить / Запустить службу", bg="#c0392b", fg="white", relief="flat", padx=12, pady=6, command=toggle_service).pack(side="left", fill="x", expand=True, padx=(0, 6))
+tk.Button(top_bar, text="🔄 Перезапустить визуализатор", bg="#2980b9", fg="white", relief="flat", padx=12, pady=6, command=restart_service).pack(side="right", padx=(6, 0))
+
+preview_frame = tk.LabelFrame(root, text=" Живой предпросмотр Touch Bar (Real-Time 1:1) ", bg="#181a1f", fg="#abb2bf", padx=8, pady=6)
+preview_frame.pack(fill="x", padx=12, pady=6)
+
+preview_enabled = tk.BooleanVar(value=True)
+prev_hdr = tk.Frame(preview_frame, bg="#181a1f")
+prev_hdr.pack(fill="x", pady=(0, 4))
+
+def toggle_preview():
+    on = not preview_enabled.get()
+    preview_enabled.set(on)
+    if on:
+        btn_prev_toggle.configure(text="👁 Выключить превью (экономия CPU)", bg="#282c34")
+        preview_label.pack(pady=(2, 0))
+    else:
+        btn_prev_toggle.configure(text="👁 Включить превью", bg="#3e4451")
+        preview_label.pack_forget()
+
+btn_prev_toggle = tk.Button(prev_hdr, text="👁 Выключить превью (экономия CPU)", bg="#282c34", fg="#dcdfe4", relief="flat", padx=8, pady=2, command=toggle_preview)
+btn_prev_toggle.pack(side="right")
+
+PW, PH = 1085, 60
+preview_label = tk.Label(preview_frame, bg="#000000", bd=1, relief="sunken")
+preview_label.pack(pady=(2, 0))
+err_box = tk.Text(preview_frame, height=4, bg="#2c1215", fg="#ff7b72", font=("monospace", 9), relief="flat")
+
+scale_var = tk.DoubleVar(value=float(cfg.get("ui_scale", 1.0)))
+scale_frame = tk.Frame(top_bar, bg="#181a1f")
+scale_frame.pack(side="right", padx=(8, 4))
+lbl_sc = tk.Label(scale_frame, text="", bg="#181a1f", fg="#abb2bf")
+
+def apply_ui_scale(delta=0.0):
+    sc = round(max(0.6, min(1.8, float(scale_var.get()) + delta)), 1)
+    scale_var.set(sc)
+    cfg["ui_scale"] = sc
+    save_cfg(cfg)
+    lbl_sc.configure(text=f" {int(sc * 100)}% ")
+    try:
+        root.tk.call("tk", "scaling", sc * 1.2)
+        base_sz = max(7, int(round(10 * sc)))
+        for fname in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
+            try:
+                tkfont.nametofont(fname).configure(size=base_sz)
+            except Exception:
+                pass
+        tkfont.nametofont("TkFixedFont").configure(size=max(7, int(round(9 * sc))))
+    except Exception:
+        pass
+
+tk.Button(scale_frame, text=" A- ", bg="#282c34", fg="white", relief="flat", command=lambda: apply_ui_scale(-0.1)).pack(side="left")
+lbl_sc.pack(side="left")
+tk.Button(scale_frame, text=" A+ ", bg="#282c34", fg="white", relief="flat", command=lambda: apply_ui_scale(0.1)).pack(side="left")
+apply_ui_scale(0.0)
+main_cols = tk.Frame(root, bg="#181a1f")
+main_cols.pack(fill="both", expand=True, padx=12, pady=4)
+left_col = tk.Frame(main_cols, bg="#181a1f")
+left_col.pack(side="left", fill="both", expand=True, padx=(0, 6))
+right_col = tk.Frame(main_cols, bg="#181a1f")
+right_col.pack(side="right", fill="both", expand=True, padx=(6, 0))
+
+mode_frame = tk.LabelFrame(left_col, text=" РЕЖИМ ВИЗУАЛИЗАЦИИ ", bg="#181a1f", fg="#61afef", padx=8, pady=6)
+mode_frame.pack(fill="x", pady=(0, 8))
+mode_var = tk.StringVar(value=cfg["mode"])
+
+def on_change(*_):
+    cfg.update({
+        "mode": mode_var.get(), "use_noctalia": noctalia_var.get(), "custom_fill": custom_fill_var.get(),
+        "bottom_dim": dim_var.get(), "saturation": sat_var.get(), "gain": gain_var.get(),
+        "bar_gap": int(gap_var.get()), "show_buttons": btns_var.get(), "show_peaks": peaks_var.get(),
+        "line_thickness": int(thick_var.get()), "wave_smooth": int(smooth_var.get()),
+        "peak_fall": fall_var.get(), "segments_count": int(segs_var.get()),
+        "fl_timer_mode": fl_timer_var.get(), "fl_sharpness": fl_sharp_var.get(),
+        "fl_timer_w": int(fl_tw_var.get()), "fl_meter_w": int(fl_mw_var.get()),
+        "matrix_speed": mat_spd_var.get(), "reflect_size": ref_size_var.get(), "reflect_dim": ref_dim_var.get(), "old_display_on": old_disp_on_var.get(), "old_display": old_disp_var.get(), "old_display_tint": old_tint_var.get(),
+    })
+    save_cfg(cfg)
+    refresh_dynamic_panels()
+
+for m_key, m_label in MODES:
+    tk.Radiobutton(mode_frame, text=m_label, variable=mode_var, value=m_key, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", anchor="w", command=on_change).pack(fill="x", pady=1)
+
+def make_stepper(parent, label_text, var, min_v, max_v, step_v, is_int=False, pady_top=4):
+    row = tk.Frame(parent, bg="#181a1f")
+    row.pack(fill="x", pady=(pady_top, 2))
+    tk.Label(row, text=label_text, bg="#181a1f", fg="#abb2bf", anchor="w").pack(side="left", fill="x", expand=True)
+
+    ctrl = tk.Frame(row, bg="#181a1f")
+    ctrl.pack(side="right")
+
+    fmt = lambda v: f"{int(round(v))}" if is_int else f"{v:.2f}".rstrip("0").rstrip(".") if step_v < 0.1 else f"{v:.1f}"
+    lbl_val = tk.Label(ctrl, text=fmt(var.get()), bg="#21252b", fg="#e5c07b", width=6, anchor="center", padx=4, pady=2)
+
+    def adjust(delta):
+        cur = float(var.get())
+        nxt = max(min_v, min(max_v, cur + delta))
+        if is_int:
+            nxt = int(round(nxt))
+            var.set(nxt)
+        else:
+            nxt = round(nxt, 2)
+            var.set(nxt)
+        lbl_val.configure(text=fmt(nxt))
+        on_change()
+
+    tk.Button(ctrl, text=" - ", bg="#282c34", fg="white", activebackground="#3e4451", activeforeground="white", relief="flat", padx=6, pady=1, command=lambda: adjust(-step_v)).pack(side="left")
+    lbl_val.pack(side="left", padx=3)
+    tk.Button(ctrl, text=" + ", bg="#282c34", fg="white", activebackground="#3e4451", activeforeground="white", relief="flat", padx=6, pady=1, command=lambda: adjust(step_v)).pack(side="left")
+    return row
+
+common_frame = tk.LabelFrame(left_col, text=" ОБЩИЕ НАСТРОЙКИ И КНОПКИ ", bg="#181a1f", fg="#98c379", padx=8, pady=6)
+common_frame.pack(fill="x")
+gain_var, btns_var = tk.DoubleVar(value=cfg["gain"]), tk.BooleanVar(value=cfg["show_buttons"])
+make_stepper(common_frame, "Чувствительность звука (Gain):", gain_var, 0.4, 3.0, 0.1, is_int=False, pady_top=2)
+tk.Checkbutton(common_frame, text="3 медиа-кнопки справа (⏮ ⏯ ⏭)", variable=btns_var, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(anchor="w", pady=(6, 0))
+
+dyn_container = tk.LabelFrame(right_col, text=" ПАРАМЕТРЫ ВЫБРАННОГО РЕЖИМА ", bg="#181a1f", fg="#e5c07b", padx=10, pady=8)
+dyn_container.pack(fill="both", expand=True)
+
+noctalia_var = tk.BooleanVar(value=cfg["use_noctalia"])
+custom_fill_var = tk.BooleanVar(value=cfg["custom_fill"])
+dim_var = tk.DoubleVar(value=cfg["bottom_dim"])
+sat_var = tk.DoubleVar(value=cfg["saturation"])
+gap_var = tk.IntVar(value=cfg["bar_gap"])
+peaks_var = tk.BooleanVar(value=cfg["show_peaks"])
+thick_var = tk.IntVar(value=cfg["line_thickness"])
+smooth_var = tk.IntVar(value=cfg["wave_smooth"])
+fall_var = tk.DoubleVar(value=cfg["peak_fall"])
+segs_var = tk.IntVar(value=cfg["segments_count"])
+fl_timer_var = tk.StringVar(value=cfg["fl_timer_mode"])
+fl_sharp_var = tk.DoubleVar(value=cfg["fl_sharpness"])
+fl_tw_var = tk.IntVar(value=cfg["fl_timer_w"])
+fl_mw_var = tk.IntVar(value=cfg["fl_meter_w"])
+mat_spd_var = tk.DoubleVar(value=cfg["matrix_speed"])
+ref_size_var = tk.DoubleVar(value=float(cfg.get("reflect_size", 0.4)))
+ref_dim_var = tk.DoubleVar(value=float(cfg.get("reflect_dim", 0.35)))
+
+def pick_color(key, btn):
+    c = colorchooser.askcolor(initialcolor=cfg[key])[1]
+    if c:
+        cfg[key] = c
+        btn.configure(text=c)
+        save_cfg(cfg)
+
+pnl_fl = tk.Frame(dyn_container, bg="#181a1f")
+tk.Label(pnl_fl, text="Источник таймера слева:", bg="#181a1f", fg="#abb2bf").pack(anchor="w")
+tk.Radiobutton(pnl_fl, text="Время текущего трека (сброс на 0:00:00 при новой песне)", variable=fl_timer_var, value="track", bg="#181a1f", fg="white", selectcolor="#282c34", command=on_change).pack(anchor="w")
+tk.Radiobutton(pnl_fl, text="Текущие системные часы (Ч:ММ:СС)", variable=fl_timer_var, value="clock", bg="#181a1f", fg="white", selectcolor="#282c34", command=on_change).pack(anchor="w", pady=(0, 8))
+for lbl, var, f_v, t_v, res_v, is_i in [
+    ("Резкость зубцов осциллограммы:", fl_sharp_var, 0.2, 2.0, 0.1, False),
+    ("Падение пиков Peak Meter:", fall_var, 0.3, 3.5, 0.1, False),
+    ("Ширина блока таймера (px):", fl_tw_var, 220, 360, 4, True),
+    ("Ширина блока Peak Meter (px):", fl_mw_var, 240, 520, 10, True),
+]:
+    make_stepper(pnl_fl, lbl, var, f_v, t_v, res_v, is_int=is_i)
+
+pnl_colors = tk.Frame(dyn_container, bg="#181a1f")
+tk.Checkbutton(pnl_colors, text="Брать основной цвет из Noctalia", variable=noctalia_var, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(anchor="w")
+c_row1 = tk.Frame(pnl_colors, bg="#181a1f")
+c_row1.pack(fill="x", pady=4)
+tk.Label(c_row1, text="Основной цвет:", bg="#181a1f", fg="#abb2bf").pack(side="left")
+btn_c1 = tk.Button(c_row1, text=cfg["color"], bg="#282c34", fg="white", relief="flat", width=12)
+btn_c1.configure(command=lambda: pick_color("color", btn_c1))
+btn_c1.pack(side="right")
+make_stepper(pnl_colors, "Насыщенность цвета:", sat_var, 0.1, 1.0, 0.05, is_int=False)
+
+pnl_wave = tk.Frame(dyn_container, bg="#181a1f")
+c_row2 = tk.Frame(pnl_wave, bg="#181a1f")
+c_row2.pack(fill="x", pady=4)
+tk.Label(c_row2, text="Цвет линии контура:", bg="#181a1f", fg="#abb2bf").pack(side="left")
+btn_c2 = tk.Button(c_row2, text=cfg["line_color"], bg="#282c34", fg="white", relief="flat", width=12)
+btn_c2.configure(command=lambda: pick_color("line_color", btn_c2))
+btn_c2.pack(side="right")
+tk.Checkbutton(pnl_wave, text="Свой отдельный цвет заливки под волной", variable=custom_fill_var, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(anchor="w")
+c_row3 = tk.Frame(pnl_wave, bg="#181a1f")
+c_row3.pack(fill="x", pady=4)
+tk.Label(c_row3, text="Цвет заливки:", bg="#181a1f", fg="#abb2bf").pack(side="left")
+btn_c3 = tk.Button(c_row3, text=cfg["fill_color"], bg="#282c34", fg="white", relief="flat", width=12)
+btn_c3.configure(command=lambda: pick_color("fill_color", btn_c3))
+btn_c3.pack(side="right")
+make_stepper(pnl_wave, "Толщина линии (px):", thick_var, 1, 6, 1, is_int=True)
+make_stepper(pnl_wave, "Плавность волны:", smooth_var, 1, 6, 1, is_int=True)
+
+
+pnl_reflect = tk.Frame(dyn_container, bg="#181a1f")
+make_stepper(pnl_reflect, "Размер нижнего отражения:", ref_size_var, 0.0, 1.0, 0.05, is_int=False)
+make_stepper(pnl_reflect, "Яркость нижнего отражения:", ref_dim_var, 0.05, 0.9, 0.05, is_int=False)
+pnl_bars = tk.Frame(dyn_container, bg="#181a1f")
+make_stepper(pnl_bars, "Зазор между полосками (px):", gap_var, 1, 14, 1, is_int=True)
+tk.Checkbutton(pnl_bars, text="Белые падающие пики", variable=peaks_var, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(anchor="w", pady=4)
+make_stepper(pnl_bars, "Скорость падения пиков:", fall_var, 0.3, 3.5, 0.1, is_int=False)
+
+pnl_segs = tk.Frame(dyn_container, bg="#181a1f")
+make_stepper(pnl_segs, "Количество сегментов Hi-Fi:", segs_var, 5, 20, 1, is_int=True)
+
+pnl_matrix = tk.Frame(dyn_container, bg="#181a1f")
+make_stepper(pnl_matrix, "Скорость цифрового дождя:", mat_spd_var, 0.3, 3.0, 0.1, is_int=False)
+
+pnl_old_disp = tk.LabelFrame(dyn_container, text=" СТАРЫЙ ДИСПЛЕЙ (НЕАКТИВНЫЕ ЭЛЕМЕНТЫ) ", bg="#181a1f", fg="#56b6c2", padx=8, pady=6)
+old_disp_on_var = tk.BooleanVar(value=bool(cfg.get("old_display_on", True)))
+old_disp_var = tk.DoubleVar(value=float(cfg.get("old_display", 0.45)))
+old_tint_var = tk.StringVar(value=cfg.get("old_display_tint", "vfd_green"))
+
+tk.Checkbutton(pnl_old_disp, text="Включить эффект старого экрана (усилитель / VFD)", variable=old_disp_on_var, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(anchor="w")
+make_stepper(pnl_old_disp, "Яркость проступающих элементов:", old_disp_var, 0.05, 1.0, 0.05, is_int=False)
+
+tint_row = tk.Frame(pnl_old_disp, bg="#181a1f")
+tint_row.pack(fill="x", pady=(4, 0))
+for t_val, t_lbl in [("vfd_green", "VFD Зелёный"), ("amber", "Янтарный"), ("lcd_blue", "LCD Синий"), ("graphite", "Графит")]:
+    tk.Radiobutton(tint_row, text=t_lbl, variable=old_tint_var, value=t_val, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(side="left", padx=(0, 6))
+
+def refresh_dynamic_panels():
+    for pnl in (pnl_fl, pnl_colors, pnl_wave, pnl_reflect, pnl_bars, pnl_segs, pnl_matrix):
+        pnl.pack_forget()
+    m = mode_var.get()
+    if m == "fl_studio":
+        pnl_fl.pack(fill="x")
+    elif m == "smooth_wave":
+        pnl_colors.pack(fill="x")
+        pnl_wave.pack(fill="x", pady=(8, 0))
+    elif m in ("neon_pulse", "center_wave"):
+        pnl_colors.pack(fill="x")
+        pnl_wave.pack(fill="x", pady=(8, 0))
+        pnl_reflect.pack(fill="x", pady=(8, 0))
+    elif m == "cyber_matrix":
+        pnl_colors.pack(fill="x")
+        pnl_matrix.pack(fill="x", pady=(8, 0))
+    elif m == "segments":
+        pnl_colors.pack(fill="x")
+        pnl_bars.pack(fill="x", pady=(8, 0))
+        pnl_segs.pack(fill="x", pady=(8, 0))
+    elif m in ("fire_eq", "synthwave"):
+        pnl_bars.pack(fill="x")
+    else:
+        pnl_colors.pack(fill="x")
+        pnl_bars.pack(fill="x", pady=(8, 0))
+    pnl_old_disp.pack_forget()
+    pnl_old_disp.pack(fill="x", pady=(10, 0))
+
+refresh_dynamic_panels()
+
+def update_live_preview():
+    try:
+        err_text = ""
+        if os.path.exists(ERR_PATH):
+            err_text = open(ERR_PATH, "r", encoding="utf-8", errors="ignore").read().strip()
+        else:
+            st = subprocess.run(["systemctl", "is-active", "tb-visualizer.service"], capture_output=True, text=True).stdout.strip()
+            if st in ("failed", "inactive"):
+                logs = subprocess.run(["journalctl", "-u", "tb-visualizer.service", "-n", "6", "--no-pager", "-o", "cat"], capture_output=True, text=True).stdout.strip()
+                err_text = f"Служба tb-visualizer.service остановлена ({st}):\n{logs}"
+        if err_text:
+            if not err_box.winfo_ismapped(): err_box.pack(fill="x", pady=(6, 0))
+            err_box.delete("1.0", "end")
+            err_box.insert("1.0", err_text); err_box.see("end")
+        elif err_box.winfo_ismapped():
+            err_box.pack_forget()
+
+        if preview_enabled.get() and os.path.exists("/dev/shm/tb_preview.bin"):
+            raw = np.fromfile("/dev/shm/tb_preview.bin", dtype=np.uint32)
+            if raw.size == 2170 * 60:
+                img_2d = np.rot90(raw.reshape((2170, 60)), k=1)
+                scaled = img_2d[(np.arange(PH) * 60 // PH)[:, None], (np.arange(PW) * 2170 // PW)[None, :]]
+                rgb = np.empty((PH, PW, 3), dtype=np.uint8)
+                rgb[..., 0], rgb[..., 1], rgb[..., 2] = (scaled >> 16) & 0xFF, (scaled >> 8) & 0xFF, scaled & 0xFF
+                tk_img = tk.PhotoImage(data=f"P6 {PW} {PH} 255\n".encode("ascii") + rgb.tobytes(), format="PPM")
+                preview_label.configure(image=tk_img)
+                preview_label.image = tk_img
+    except Exception as ex:
+        if not err_box.winfo_ismapped(): err_box.pack(fill="x", pady=(6, 0))
+        err_box.delete("1.0", "end")
+        err_box.insert("1.0", f"Ошибка предпросмотра GUI: {ex}")
+    root.after(45, update_live_preview)
+
+root.after(100, update_live_preview)
+root.mainloop()
