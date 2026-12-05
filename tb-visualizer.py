@@ -388,7 +388,16 @@ def run_visualizer():
                 noctalia_hex = get_noctalia_color(cfg.get("color", "#00e5ff"))
 
         vals = np.frombuffer(raw_bytes, dtype=np.uint8).astype(np.float32)
+        _now_snd = time.monotonic()
+        if float(np.max(vals)) > 3.0:
+            globals()["_last_sound_t"] = _now_snd
+        _idle_sec = _now_snd - globals().get("_last_sound_t", _now_snd)
+        _idle_act = cfg.get("idle_mode", "sysmon")
         mode_name = cfg.get("mode", "fl_studio")
+        _idle_delay = float(cfg.get("idle_delay", 12.0))
+        _is_idle = (_idle_sec > _idle_delay) and (_idle_act != "off") and (mode_name != "oel_sysmon")
+        if _is_idle and _idle_act == "sysmon":
+            mode_name = "oel_sysmon"
         show_btns = bool(cfg.get("show_buttons", True))
         vis_H = (H - 300) if show_btns else H
 
@@ -746,6 +755,43 @@ def run_visualizer():
                         elif bi == 2:
                             for k in range(11): fb[cy - 10 + k, cx - (10 - k) // 2:cx + (10 - k) // 2 + 1] = fg_h
                             fb[cy + 3:cy + 6, cx - 8:cx + 9] = fg_h
+            elif mode_name == "oel_winamp" and vis_H < H: # WINAMP_DECK_BTNS
+                zs = vis_H + 4
+                zw = H - zs - 4
+                if zw >= 60:
+                    fb[vis_H:H, :] = rgb_to_u32(34, 37, 49)
+                    fb[vis_H:H, W - 1] = rgb_to_u32(118, 128, 158)
+                    fb[vis_H:H, 0] = rgb_to_u32(14, 16, 22)
+                    fb[vis_H, :] = rgb_to_u32(118, 128, 158)
+                    bw = (zw - 12) // 3
+                    c_face = rgb_to_u32(194, 200, 214)
+                    c_hi = rgb_to_u32(238, 242, 250)
+                    c_lo = rgb_to_u32(82, 88, 106)
+                    c_sym = rgb_to_u32(36, 44, 68)
+                    for bi in range(3):
+                        y0 = zs + bi * (bw + 6)
+                        y1 = min(H - 4, y0 + bw)
+                        if y1 - y0 < 16: continue
+                        fb[y0:y1, 7:W - 7] = c_face
+                        fb[y0:y1, W - 7] = c_hi
+                        fb[y0:y1, W - 8] = c_hi
+                        fb[y0, 7:W - 7] = c_hi
+                        fb[y0 + 1, 7:W - 7] = c_hi
+                        fb[y0:y1, 7] = c_lo
+                        fb[y0:y1, 8] = c_lo
+                        fb[y1 - 1, 7:W - 7] = c_lo
+                        fb[y1 - 2, 7:W - 7] = c_lo
+                        cy, cx = (y0 + y1) // 2, W // 2
+                        if bi == 0:
+                            fb[cy - 10:cy - 7, cx - 8:cx + 9] = c_sym
+                            for k in range(10): fb[cy + 9 - k, cx - (9 - k) // 2:cx + (9 - k) // 2 + 1] = c_sym
+                        elif bi == 1:
+                            for k in range(10): fb[cy - 9 + k, cx - (9 - k) // 2:cx + (9 - k) // 2 + 1] = c_sym
+                            fb[cy + 4:cy + 7, cx - 8:cx + 9] = c_sym
+                            fb[cy + 9:cy + 12, cx - 8:cx + 9] = c_sym
+                        elif bi == 2:
+                            for k in range(10): fb[cy - 9 + k, cx - (9 - k) // 2:cx + (9 - k) // 2 + 1] = c_sym
+                            fb[cy + 4:cy + 7, cx - 8:cx + 9] = c_sym
             elif mode_name == "oel_cassette" and vis_H < H: # CAS_DECK_BTNS
                 zs = vis_H + 4
                 zw = H - zs - 4
@@ -820,8 +866,59 @@ def run_visualizer():
         except Exception:
             pass
 
+        if cfg.get("oled_pixel_shift", True):
+            _ps_step = int(time.monotonic() // 120) % 8
+            _ps_offs = ((0, 0), (2, 0), (2, 1), (0, 2), (-2, 1), (-2, 0), (-2, -1), (0, -2))
+            _dy, _dx = _ps_offs[_ps_step]
+            if _dy != 0 or _dx != 0:
+                fb[:] = np.roll(fb, (_dy, _dx), axis=(0, 1))
+        if cfg.get("crt_effect", False):
+            _crt_i = max(10, min(100, int(cfg.get("crt_intensity", 55)))) / 100.0
+            _rc = (fb[:, :] >> 16) & 0xFF
+            _gc = (fb[:, :] >> 8) & 0xFF
+            _bc = fb[:, :] & 0xFF
+            # 1. Хроматическая аберрация (сдвиг красного и синего каналов кинескопа)
+            _sh = 2 if _crt_i >= 0.45 else 1
+            _rc = np.roll(_rc, -_sh, axis=0)
+            _bc = np.roll(_bc, _sh, axis=0)
+            _fw, _fh = fb.shape
+            _scan = np.ones((1, _fh), dtype=np.uint32) * 100
+            _scan[0, 1::2] = int(100 * (1.0 - 0.65 * _crt_i))
+            _grille = np.ones((_fw, 1), dtype=np.uint32) * 100
+            _grille[2::3, 0] = int(100 * (1.0 - 0.30 * _crt_i))
+            _mask = (_grille * _scan) // 100
+            _rc = (_rc * _mask) // 100
+            _gc = (_gc * _mask) // 100
+            _bc = (_bc * _mask) // 100
+            # 4. Мягкий бегущий луч развёртки
+            _beam_x = int((time.monotonic() * 48.0) % fb.shape[1])
+            _rc[:, _beam_x:_beam_x + 2] = np.minimum(255, _rc[:, _beam_x:_beam_x + 2] + int(28 * _crt_i))
+            _gc[:, _beam_x:_beam_x + 2] = np.minimum(255, _gc[:, _beam_x:_beam_x + 2] + int(32 * _crt_i))
+            _bc[:, _beam_x:_beam_x + 2] = np.minimum(255, _bc[:, _beam_x:_beam_x + 2] + int(36 * _crt_i))
+            fb[:, :] = (_rc << 16) | (_gc << 8) | _bc
+        _tb_bri_mul = max(5, min(100, int(cfg.get("tb_brightness", 100))))
+        if _tb_bri_mul < 100:
+            _r_b = ((fb[:, :] >> 16) & 0xFF) * _tb_bri_mul // 100
+            _g_b = ((fb[:, :] >> 8) & 0xFF) * _tb_bri_mul // 100
+            _b_b = (fb[:, :] & 0xFF) * _tb_bri_mul // 100
+            fb[:, :] = (_r_b << 16) | (_g_b << 8) | _b_b
         fcntl.ioctl(fd, 0xC01864B1, bytearray(dirty))
-        if int(cfg.get("target_fps", 60)) <= 30:
+        _use_eco = int(cfg.get("target_fps", 60)) <= 30
+        if not _use_eco and cfg.get("auto_bat_eco", True):
+            if time.monotonic() - globals().get("_bat_chk_t", 0.0) > 5.0:
+                globals()["_bat_chk_t"] = time.monotonic()
+                _on_bat = False
+                try:
+                    import glob as _gb
+                    for _bf in _gb.glob("/sys/class/power_supply/BAT*/status"):
+                        if open(_bf).read().strip().lower() == "discharging":
+                            _on_bat = True
+                            break
+                except Exception:
+                    pass
+                globals()["_is_on_bat"] = _on_bat
+            _use_eco = globals().get("_is_on_bat", False)
+        if _use_eco:
             time.sleep(0.016)
 
 if __name__ == "__main__":

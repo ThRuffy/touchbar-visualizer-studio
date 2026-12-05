@@ -1,3 +1,5 @@
+import math
+import threading
 #!/usr/bin/env python3
 import sys
 sys.path.insert(0, '/usr/lib/touchbar-visualizer')
@@ -14,6 +16,7 @@ MODES = [
     ("oel_studio", "Pioneer / Carrozzeria OEL (25 ретро-сцен)"),
     ("oel_300zx", "Nissan 300ZX Z31 (цифровая приборка 80-х)"),
     ("oel_cassette", "Кассетная дека Nakamichi 80-х (бобины + VFD)"),
+    ("oel_winamp", "Winamp Classic (2.9 / Спектроанализатор + EQ)"),
     ("oel_hotline", "Hotline Miami (пальмы, город и спорткар)"),
     ("fl_studio", "FL Studio (Таймер + Осциллограмма + Peak Meter)"),
     ("bars", "Классические столбики"),
@@ -25,6 +28,7 @@ MODES = [
     ("center_wave", "Волна от центра (звуковая дорожка)"),
     ("synthwave", "Retro Synthwave (ретро-сетка 80-х)"),
     ("cyber_matrix", "Cyber Matrix (цифровой дождь от басов)"),
+    ("oel_sysmon", "Системный монитор MacBook (CPU / RAM / TEMP / BAT)"),
 ]
 
 DEFAULT_CFG = {
@@ -97,14 +101,22 @@ root.title("Touch Bar Visualizer Studio")
 root.configure(bg="#181a1f")
 root.geometry("1130x820")
 
-preview_frame = tk.LabelFrame(root, text=" ЖИВОЙ ПРЕДПРОСМОТР TOUCH BAR (1:1) ", bg="#181a1f", fg="#abb2bf", font=("sans-serif", 9, "bold"), padx=8, pady=5)
+xp_titlebar = tk.Frame(root, bg="#0055E5", height=26)
+xp_top_glare = tk.Frame(xp_titlebar, bg="#3B87FF", height=3)
+xp_top_glare.pack(fill="x", side="top")
+xp_bot_shadow = tk.Frame(xp_titlebar, bg="#003399", height=2)
+xp_bot_shadow.pack(fill="x", side="bottom")
+tk.Label(xp_titlebar, text="  🪟 Touch Bar Visualizer Studio — Windows XP Edition", bg="#0055E5", fg="white", font=("Tahoma", 9, "bold")).pack(side="left", pady=2)
+tk.Button(xp_titlebar, text="✕", bg="#E0433E", fg="white", activebackground="#FF5A54", activeforeground="white", font=("Tahoma", 8, "bold"), relief="raised", bd=1, padx=6, pady=0, command=root.destroy).pack(side="right", padx=4, pady=2)
+
+preview_frame = tk.LabelFrame(root, text=" ЖИВОЙ ПРЕДПРОСМОТР TOUCH BAR (1:1) ", bg="#181a1f", fg="#abb2bf", padx=8, pady=5)
 preview_frame.pack(fill="x", padx=12, pady=(8, 4))
 
 preview_enabled = tk.BooleanVar(value=True)
 prev_hdr = tk.Frame(preview_frame, bg="#181a1f")
 prev_hdr.pack(fill="x", pady=(0, 3))
 
-lbl_srv_status = tk.Label(prev_hdr, text="● Служба активна", bg="#181a1f", fg="#55ff88", font=("sans-serif", 9, "bold"))
+lbl_srv_status = tk.Label(prev_hdr, text="● Служба активна", bg="#181a1f", fg="#55ff88")
 lbl_srv_status.pack(side="left")
 
 def toggle_preview():
@@ -117,8 +129,141 @@ def toggle_preview():
         btn_prev_toggle.configure(text="👁 Показать превью", bg="#3e4451")
         preview_label.pack_forget()
 
-btn_prev_toggle = tk.Button(prev_hdr, text="👁 Скрыть превью", bg="#282c34", fg="#dcdfe4", font=("sans-serif", 9), relief="flat", padx=8, pady=2, command=toggle_preview)
+btn_prev_toggle = tk.Button(prev_hdr, text="👁 Скрыть превью", bg="#282c34", fg="#dcdfe4", relief="flat", padx=8, pady=2, command=toggle_preview)
 btn_prev_toggle.pack(side="right")
+
+LOCAL_VER = "1.3.4"
+
+def _spawn_3d_update_robot(remote_ver):
+    if getattr(root, "_robot_shown", False):
+        return
+    root._robot_shown = True
+
+    # Встраиваем компактную панель с 3D-роботом прямо в правую/нижнюю часть окна только когда есть обновление
+    r_frame = tk.Frame(root, bg="#14171f", highlightbackground="#38e8ff", highlightthickness=1, padx=10, pady=6)
+    r_frame.pack(fill="x", padx=12, pady=(0, 8), before=main_cols)
+
+    cv = tk.Canvas(r_frame, width=78, height=74, bg="#14171f", highlightthickness=0)
+    cv.pack(side="left", padx=(0, 10))
+
+    info_f = tk.Frame(r_frame, bg="#14171f")
+    info_f.pack(side="left", fill="both", expand=True)
+
+    tk.Label(info_f, text=f"Привет! Вышла новая версия v{remote_ver} (у вас v{LOCAL_VER})", bg="#14171f", fg="#55ff88", anchor="w").pack(fill="x")
+    lbl_msg = tk.Label(info_f, text="Пожалуйста, обнови меня — я сам скачаю файлы и перезапущу Touch Bar!", bg="#14171f", fg="#dcdfe4", anchor="w")
+    lbl_msg.pack(fill="x", pady=(1, 4))
+
+    btn_f = tk.Frame(info_f, bg="#14171f")
+    btn_f.pack(fill="x")
+
+    def _do_auto_update():
+        btn_upd.configure(state="disabled", text="⏳ Обновляюсь...")
+        lbl_msg.configure(text="Загружаю обновление с GitHub и перезапускаю службу...", fg="#ffcc55")
+        def _worker():
+            cmd = (
+                "REPO_DIR=''; "
+                "for d in /home/qwlff/tb-github \"$HOME/tb-github\" \"$HOME/touchbar-visualizer-studio\"; do "
+                "  [ -d \"$d/.git\" ] && REPO_DIR=\"$d\" && break; "
+                "done; "
+                "if [ -n \"$REPO_DIR\" ]; then "
+                "  cd \"$REPO_DIR\" && git pull --ff-only && cp -f tb-visualizer.py tb-gui.py oel_addon.py /usr/lib/touchbar-visualizer/ && systemctl restart tb-visualizer.service; "
+                "else "
+                "  TMP_D=$(mktemp -d) && git clone --depth 1 https://github.com/ThRuffy/touchbar-visualizer-studio.git \"$TMP_D\" && "
+                "  cp -f \"$TMP_D\"/*.py /usr/lib/touchbar-visualizer/ && rm -rf \"$TMP_D\" && systemctl restart tb-visualizer.service; "
+                "fi"
+            )
+            res = subprocess.run(["pkexec", "sh", "-c", cmd], capture_output=True, text=True)
+            if res.returncode == 0:
+                def _on_ok():
+                    lbl_msg.configure(text="✅ Готово! Перезапускаю окно студии...", fg="#55ff88")
+                    root.after(1200, lambda: os.execv(sys.executable, [sys.executable] + sys.argv))
+                root.after(0, _on_ok)
+            else:
+                def _on_err():
+                    btn_upd.configure(state="normal", text="🔄 Повторить обновление")
+                    lbl_msg.configure(text="⚠️ Не удалось обновить автоматически. Проверьте интернет или права.", fg="#ff6666")
+                root.after(0, _on_err)
+        threading.Thread(target=_worker, daemon=True).start()
+
+    btn_upd = tk.Button(btn_f, text="🚀 Обновить сейчас", bg="#2ecc71", fg="#0d1117", activebackground="#27ae60", relief="flat", padx=12, pady=3, command=_do_auto_update)
+    btn_upd.pack(side="left")
+
+    tk.Button(btn_f, text="Позже", bg="#282c34", fg="#abb2bf", relief="flat", padx=8, pady=3, command=r_frame.destroy).pack(side="left", padx=(6, 0))
+
+    # 3D-рендер вращающегося робота на Canvas (голова-куб, антенна со сферой, туловище, руки, мигающие глаза)
+    ang = [0.0]
+    def _anim_3d_robot():
+        if not cv.winfo_exists():
+            return
+        cv.delete("all")
+        ang[0] += 0.08
+        ca, sa = math.cos(ang[0]), math.sin(ang[0])
+        cx, cy = 39, 40
+
+        def proj(x, y, z):
+            rx = x * ca - z * sa
+            rz = x * sa + z * ca
+            f = 75.0 / (75.0 + rz)
+            return cx + rx * f, cy + y * f, rz
+
+        def draw_box(x0, y0, z0, x1, y1, z1, col_edge, col_fill=""):
+            pts = [
+                proj(x0, y0, z0), proj(x1, y0, z0), proj(x1, y1, z0), proj(x0, y1, z0),
+                proj(x0, y0, z1), proj(x1, y0, z1), proj(x1, y1, z1), proj(x0, y1, z1)
+            ]
+            faces = [
+                (0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4),
+                (2, 3, 7, 6), (1, 2, 6, 5), (0, 3, 7, 4)
+            ]
+            faces.sort(key=lambda fc: sum(pts[i][2] for i in fc) / 4.0, reverse=True)
+            for fc in faces:
+                poly = [coord for i in fc for coord in (pts[i][0], pts[i][1])]
+                cv.create_polygon(poly, fill=col_fill if col_fill else "#1b2230", outline=col_edge, width=1.4)
+
+        # Туловище и руки
+        draw_box(-12, 2, -8, 12, 22, 8, "#38e8ff", "#1a2636")
+        swing = math.sin(ang[0] * 2.0) * 4.0
+        draw_box(-18, 4 + swing, -4, -13, 18 + swing, 4, "#61afef", "#1a2636")
+        draw_box(13, 4 - swing, -4, 18, 18 - swing, 4, "#61afef", "#1a2636")
+        # Голова 3D-робота
+        draw_box(-15, -20, -11, 15, 0, 11, "#55ff88", "#1c2b28")
+        # Антенна на макушке
+        ax0, ay0, _ = proj(0, -20, 0)
+        ax1, ay1, _ = proj(0, -30, 0)
+        cv.create_line(ax0, ay0, ax1, ay1, fill="#ffcc55", width=2)
+        cv.create_oval(ax1 - 3, ay1 - 3, ax1 + 3, ay1 + 3, fill="#ff5555", outline="#ffcc55")
+        # Светящиеся глаза на передней грани головы (когда голова повёрнута к зрителю)
+        if ca > -0.2:
+            ex1, ey1, _ = proj(-6, -11, -11.5)
+            ex2, ey2, _ = proj(6, -11, -11.5)
+            blink = (int(ang[0] * 4) % 18) != 0
+            ec = "#38e8ff" if blink else "#1c2b28"
+            cv.create_oval(ex1 - 2.5, ey1 - 2.5, ex1 + 2.5, ey1 + 2.5, fill=ec, outline="")
+            cv.create_oval(ex2 - 2.5, ey2 - 2.5, ex2 + 2.5, ey2 + 2.5, fill=ec, outline="")
+
+        root.after(45, _anim_3d_robot)
+
+    _anim_3d_robot()
+
+def _check_github_updates():
+    try:
+        import urllib.request
+        req = urllib.request.Request(
+            "https://github.com",
+            headers={"User-Agent": "tb-visualizer-updater"}
+        )
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            tag = str(data.get("tag_name", "")).lstrip("v").strip()
+            def _ver_tuple(v):
+                return tuple(int(x) for x in v.split(".") if x.isdigit())
+            if tag and _ver_tuple(tag) > _ver_tuple(LOCAL_VER):
+                root.after(0, lambda: _spawn_3d_update_robot(tag))
+    except Exception:
+        pass
+
+threading.Thread(target=_check_github_updates, daemon=True).start()
+
 
 PW, PH = 1085, 60
 preview_label = tk.Label(preview_frame, bg="#000000", bd=1, relief="sunken")
@@ -132,7 +277,7 @@ left_col.pack(side="left", fill="both", expand=True, padx=(0, 6))
 right_col = tk.Frame(main_cols, bg="#181a1f")
 right_col.pack(side="right", fill="both", expand=True, padx=(6, 0))
 
-mode_frame = tk.LabelFrame(left_col, text=" РЕЖИМ ВИЗУАЛИЗАЦИИ ", bg="#181a1f", fg="#61afef", font=("sans-serif", 9, "bold"), padx=8, pady=5)
+mode_frame = tk.LabelFrame(left_col, text=" РЕЖИМ ВИЗУАЛИЗАЦИИ ", bg="#181a1f", fg="#61afef", padx=8, pady=5)
 mode_frame.pack(fill="x", pady=(0, 6))
 mode_var = tk.StringVar(value=cfg["mode"])
 
@@ -151,21 +296,25 @@ def on_change(*_):
         "oel_custom_color": oel_ccolor_var.get(), "oel_speed": oel_spd_var.get(), "oel_bass": oel_bass_var.get(),
         "oel_pixel": int(oel_px_var.get()), "oel_grid": oel_grid_var.get(),
         "oel_ticker_mode": oel_tmode_var.get(), "oel_ticker_speed": oel_tspd_var.get(),
+        "retro_xp_ui": bool(retro_xp_var.get()) if "retro_xp_var" in globals() else False,
     })
     save_cfg(cfg)
     refresh_dynamic_panels()
+    if "apply_ui_theme" in globals() and retro_xp_var.get(): apply_ui_theme()
+    if "apply_ui_theme" in globals(): apply_ui_theme()
 
 CATEGORY_HEADERS = {
     "oel_studio": "── Ретро-техника и авто 80-х ──",
     "fl_studio": "── Эквалайзеры и волны ──",
     "synthwave": "── Киберпанк и матрица ──",
+    "oel_sysmon": "── Системная панель (без музыки) ──",
 }
 
 for m_key, m_label in MODES:
     if not m_key or not m_label or not m_label.strip():
         continue
     if m_key in CATEGORY_HEADERS:
-        tk.Label(mode_frame, text=CATEGORY_HEADERS[m_key], bg="#181a1f", fg="#5c6370", font=("sans-serif", 8, "bold"), anchor="w").pack(fill="x", pady=(3, 1))
+        tk.Label(mode_frame, text=CATEGORY_HEADERS[m_key], bg="#181a1f", fg="#5c6370", anchor="w").pack(fill="x", pady=(3, 1))
     tk.Radiobutton(mode_frame, text=m_label, variable=mode_var, value=m_key, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", anchor="w", command=on_change).pack(fill="x", pady=0)
 
 def make_stepper(parent, label_text, var, min_v, max_v, step_v, is_int=False, pady_top=3):
@@ -192,11 +341,28 @@ def make_stepper(parent, label_text, var, min_v, max_v, step_v, is_int=False, pa
     tk.Button(ctrl, text=" + ", bg="#282c34", fg="white", activebackground="#3e4451", activeforeground="white", relief="flat", padx=6, pady=0, command=lambda: adjust(step_v)).pack(side="left")
     return row
 
-settings_box = tk.LabelFrame(left_col, text=" НАСТРОЙКИ ", bg="#181a1f", fg="#98c379", font=("sans-serif", 9, "bold"), padx=8, pady=6)
+settings_box = tk.LabelFrame(left_col, text=" НАСТРОЙКИ ", bg="#181a1f", fg="#98c379", padx=8, pady=6)
 settings_box.pack(fill="x", pady=(2, 0))
 
 gain_var, btns_var = tk.DoubleVar(value=cfg["gain"]), tk.BooleanVar(value=cfg["show_buttons"])
 make_stepper(settings_box, "Чувствительность звука (Gain):", gain_var, 0.4, 3.0, 0.1, is_int=False, pady_top=1)
+
+bri_var = tk.IntVar(value=int(cfg.get("tb_brightness", 100)))
+bri_row = tk.Frame(settings_box, bg="#181a1f")
+bri_row.pack(fill="x", pady=(2, 2))
+tk.Label(bri_row, text="Яркость Touch Bar (OLED):", bg="#181a1f", fg="#abb2bf", anchor="w").pack(side="left")
+lbl_bri_v = tk.Label(bri_row, text=f"{bri_var.get()}%", bg="#21252b", fg="#e5c07b", width=5, anchor="center", padx=3, pady=1)
+lbl_bri_v.pack(side="right")
+
+def _on_bri_slide(val_s):
+    v_i = int(round(float(val_s)))
+    bri_var.set(v_i)
+    lbl_bri_v.configure(text=f"{v_i}%")
+    cfg["tb_brightness"] = v_i
+    save_cfg(cfg)
+
+sc_bri = tk.Scale(bri_row, from_=5, to=100, orient="horizontal", variable=bri_var, showvalue=False, bg="#181a1f", fg="#38e8ff", troughcolor="#282c34", highlightthickness=0, sliderrelief="flat", length=115, command=_on_bri_slide)
+sc_bri.pack(side="right", padx=(4, 6))
 
 scale_var = tk.DoubleVar(value=float(cfg.get("ui_scale", 1.0)))
 scale_row = tk.Frame(settings_box, bg="#181a1f")
@@ -221,6 +387,12 @@ def apply_ui_scale(delta=0.0):
             except Exception:
                 pass
         tkfont.nametofont("TkFixedFont").configure(size=max(7, int(round(9 * sc))))
+        def _walk_scale(w):
+            for ch in w.winfo_children():
+                if isinstance(ch, tk.Button):
+                    ch.configure(font=("Tahoma" if cfg.get("retro_xp_ui", False) else "sans-serif", max(7, int(round(9 * sc)))))
+                _walk_scale(ch)
+        _walk_scale(root)
     except Exception:
         pass
 
@@ -233,6 +405,99 @@ chk_row = tk.Frame(settings_box, bg="#181a1f")
 chk_row.pack(fill="x", pady=(3, 4))
 tk.Checkbutton(chk_row, text="3 медиа-кнопки справа (⏮ ⏯ ⏭)", variable=btns_var, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", command=on_change).pack(side="left")
 
+retro_xp_var = tk.BooleanVar(value=bool(cfg.get("retro_xp_ui", False)))
+
+def apply_ui_theme():
+    xp = bool(retro_xp_var.get())
+    cfg["retro_xp_ui"] = xp
+    save_cfg(cfg)
+    bg_main = "#ECE9D8" if xp else "#181a1f"
+    fg_txt = "#000000" if xp else "#dcdfe4"
+    fg_hdr = "#003399" if xp else "#61afef"
+    btn_bg = "#F3F2EA" if xp else "#282c34"
+    btn_fg = "#000000" if xp else "#ffffff"
+    rel_btn = "raised" if xp else "flat"
+    bd_btn = 2 if xp else 0
+    f_fam = "Tahoma" if xp else "sans-serif"
+    sc = float(scale_var.get())
+    b_sz = max(7, int(round(9 * sc)))
+
+    if xp:
+        if not xp_titlebar.winfo_ismapped():
+            xp_titlebar.pack(fill="x", side="top", before=preview_frame)
+    else:
+        if xp_titlebar.winfo_ismapped():
+            xp_titlebar.pack_forget()
+
+    root.configure(bg=bg_main)
+    main_cols.configure(bg=bg_main)
+    left_col.configure(bg=bg_main)
+    right_col.configure(bg=bg_main)
+
+    def _paint_tree(node):
+        for w in node.winfo_children():
+            if w is xp_titlebar or w is preview_label:
+                continue
+            cls = w.winfo_class()
+            if cls == "Listbox":
+                w.configure(
+                    bg="#FFFFFF" if xp else "#21252b",
+                    fg="#000000" if xp else "#dcdfe4",
+                    selectbackground="#316AC5" if xp else "#38e8ff",
+                    selectforeground="#FFFFFF" if xp else "#101216",
+                    relief="sunken" if xp else "flat",
+                    bd=2 if xp else 1,
+                    font=(f_fam, b_sz)
+                )
+            elif cls == "Button":
+                txt_b = str(w.cget("text"))
+                if "Остановить" in txt_b:
+                    w.configure(bg="#D83B33" if xp else "#a93226", fg="white", relief=rel_btn, bd=bd_btn, font=(f_fam, b_sz, "bold"))
+                elif "Перезапустить" in txt_b:
+                    w.configure(bg="#1E5BC6" if xp else "#2471a3", fg="white", relief=rel_btn, bd=bd_btn, font=(f_fam, b_sz, "bold"))
+                else:
+                    w.configure(bg=btn_bg, fg=btn_fg, relief=rel_btn, bd=bd_btn, font=(f_fam, b_sz))
+            elif cls in ("Checkbutton", "Radiobutton"):
+                w.configure(
+                    bg=bg_main,
+                    fg=fg_txt,
+                    selectcolor="#FFFFFF" if xp else "#282c34",
+                    activebackground="#316AC5" if xp else "#21252b",
+                    activeforeground="#FFFFFF",
+                    highlightthickness=0,
+                    font=(f_fam, b_sz)
+                )
+            elif cls == "Scale":
+                w.configure(bg=bg_main, troughcolor="#FFFFFF" if xp else "#282c34", fg="#1E5BC6" if xp else "#38e8ff", highlightthickness=0)
+            elif cls == "Labelframe":
+                w.configure(bg=bg_main, fg=fg_hdr, relief="groove", bd=2, font=(f_fam, b_sz, "bold"))
+            elif cls == "Frame":
+                w.configure(bg=bg_main)
+            elif cls == "Label":
+                if w is lbl_srv_status:
+                    w.configure(bg=bg_main, font=(f_fam, b_sz, "bold"))
+                else:
+                    cur_bg = str(w.cget("bg"))
+                    is_val_box = cur_bg in ("#21252b", "#FFFFFF")
+                    w.configure(
+                        bg="#FFFFFF" if (xp and is_val_box) else ("#21252b" if is_val_box else bg_main),
+                        fg="#000080" if (xp and is_val_box) else ("#e5c07b" if is_val_box else fg_txt),
+                        relief="sunken" if (xp and is_val_box) else "flat",
+                        bd=1 if (xp and is_val_box) else 0,
+                        font=(f_fam, b_sz)
+                    )
+            _paint_tree(w)
+
+    _paint_tree(root)
+    if "_refresh_fix_btns" in globals():
+        _refresh_fix_btns()
+    if "_update_oled_ui" in globals():
+        _update_oled_ui()
+
+xp_row = tk.Frame(settings_box, bg="#181a1f")
+xp_row.pack(fill="x", pady=(1, 3))
+tk.Checkbutton(xp_row, text="🪟 Ретро-интерфейс (стиль Windows XP)", variable=retro_xp_var, bg="#181a1f", fg="#61afef", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", command=apply_ui_theme).pack(side="left")
+
 def _toggle_eco_fps():
     cur = int(cfg.get("target_fps", 60))
     nxt = 30 if cur > 30 else 60
@@ -240,7 +505,74 @@ def _toggle_eco_fps():
     save_cfg(cfg)
     _refresh_fix_btns()
 
-btn_fps = tk.Button(chk_row, text="60 FPS", bg="#252830", fg="#55ccff", font=("sans-serif", 8, "bold"), relief="flat", padx=8, pady=2, command=_toggle_eco_fps)
+# Отдельный блок: Защита OLED и автопереключение в тишине / от батареи
+oled_box = tk.LabelFrame(left_col, text=" ЗАЩИТА OLED И АВТОПЕРЕКЛЮЧЕНИЕ ", bg="#181a1f", fg="#e5c07b", padx=8, pady=6)
+oled_box.pack(fill="x", pady=(6, 0))
+
+IDLE_MODES = [("sysmon", "Системный монитор"), ("off", "Выкл")]
+
+def _cycle_idle_mode():
+    cur = cfg.get("idle_mode", "sysmon")
+    keys = [k for k, _ in IDLE_MODES]
+    nxt = keys[(keys.index(cur) + 1) % len(keys)] if cur in keys else "sysmon"
+    cfg["idle_mode"] = nxt
+    save_cfg(cfg)
+    _update_oled_ui()
+
+row_act = tk.Frame(oled_box, bg="#181a1f")
+row_act.pack(fill="x", pady=(1, 3))
+tk.Label(row_act, text="В тишине (пауза музыки):", bg="#181a1f", fg="#abb2bf", anchor="w").pack(side="left")
+btn_idle_mode = tk.Button(row_act, text="Системный монитор", bg="#252830", fg="#55ff88", relief="flat", padx=8, pady=2, command=_cycle_idle_mode)
+btn_idle_mode.pack(side="right")
+
+idle_delay_var = tk.IntVar(value=int(cfg.get("idle_delay", 12)))
+bat_eco_var = tk.BooleanVar(value=bool(cfg.get("auto_bat_eco", True)))
+
+def _on_oled_step(*_):
+    cfg["idle_delay"] = int(idle_delay_var.get())
+    cfg["oled_pixel_shift"] = bool(pixel_shift_var.get())
+    cfg["auto_bat_eco"] = bool(bat_eco_var.get())
+    save_cfg(cfg)
+
+def _make_oled_stepper(parent, title, var, mn, mx, st_v, suffix):
+    r = tk.Frame(parent, bg="#181a1f")
+    r.pack(fill="x", pady=2)
+    tk.Label(r, text=title, bg="#181a1f", fg="#abb2bf", anchor="w").pack(side="left", fill="x", expand=True)
+    c = tk.Frame(r, bg="#181a1f")
+    c.pack(side="right")
+    lv = tk.Label(c, text=f"{var.get()}{suffix}", bg="#21252b", fg="#e5c07b", width=6, anchor="center", padx=4, pady=1)
+    def _adj(d):
+        nv = max(mn, min(mx, int(var.get()) + d))
+        var.set(nv)
+        lv.configure(text=f"{nv}{suffix}")
+        _on_oled_step()
+    tk.Button(c, text=" - ", bg="#282c34", fg="white", relief="flat", padx=6, pady=0, command=lambda: _adj(-st_v)).pack(side="left")
+    lv.pack(side="left", padx=3)
+    tk.Button(c, text=" + ", bg="#282c34", fg="white", relief="flat", padx=6, pady=0, command=lambda: _adj(st_v)).pack(side="left")
+
+_make_oled_stepper(oled_box, "Таймер тишины (сек):", idle_delay_var, 5, 120, 5, "с")
+pixel_shift_var = tk.BooleanVar(value=bool(cfg.get("oled_pixel_shift", True)))
+tk.Checkbutton(oled_box, text="Защита от выгорания (сдвиг OLED на 1-2 px раз в 2 мин)", variable=pixel_shift_var, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", command=_on_oled_step).pack(anchor="w", pady=(2, 2))
+
+row_bat = tk.Frame(oled_box, bg="#181a1f")
+row_bat.pack(fill="x", pady=(3, 0))
+tk.Checkbutton(row_bat, text="Авто-эконом 30 FPS от батареи", variable=bat_eco_var, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", command=_on_oled_step).pack(side="left")
+
+def _update_oled_ui():
+    _xp_o = bool(retro_xp_var.get()) if "retro_xp_var" in globals() else False
+    im_cur = cfg.get("idle_mode", "sysmon")
+    im_lbl = dict(IDLE_MODES).get(im_cur, "Системный монитор")
+    btn_idle_mode.config(
+        text=f"💤 {im_lbl}",
+        bg="#F3F2EA" if _xp_o else "#282c34",
+        fg="#000000" if _xp_o else ("#55ff88" if im_cur == "sysmon" else "#abb2bf"),
+        relief="raised" if _xp_o else "flat",
+        bd=2 if _xp_o else 0
+    )
+
+_update_oled_ui()
+
+btn_fps = tk.Button(chk_row, text="60 FPS", bg="#252830", fg="#55ccff", relief="flat", padx=8, pady=2, command=_toggle_eco_fps)
 btn_fps.pack(side="right")
 
 def _sys_cmd(cmd):
@@ -252,19 +584,19 @@ grid_fix.pack(fill="x", pady=(2, 4))
 grid_fix.columnconfigure(0, weight=1, uniform="fcol")
 grid_fix.columnconfigure(1, weight=1, uniform="fcol")
 
-btn_auto = tk.Button(grid_fix, text="Автозагрузка: ...", bg="#252830", fg="#e0e0e0", font=("sans-serif", 8), relief="flat", padx=6, pady=4,
+btn_auto = tk.Button(grid_fix, text="Автозагрузка: ...", bg="#252830", fg="#e0e0e0", relief="flat", padx=6, pady=4,
                      command=lambda: _sys_cmd("systemctl is-enabled -q tb-visualizer.service && systemctl disable tb-visualizer.service || systemctl enable tb-visualizer.service"))
 btn_auto.grid(row=0, column=0, sticky="ew", padx=(0, 3), pady=2)
 
-btn_sleep = tk.Button(grid_fix, text="Фикс сна T1/T2: ...", bg="#252830", fg="#e0e0e0", font=("sans-serif", 8), relief="flat", padx=6, pady=4,
+btn_sleep = tk.Button(grid_fix, text="Фикс сна T1/T2: ...", bg="#252830", fg="#e0e0e0", relief="flat", padx=6, pady=4,
                       command=lambda: _sys_cmd('if [ -f /usr/lib/systemd/system-sleep/tb-visualizer-resume ]; then rm -f /usr/lib/systemd/system-sleep/tb-visualizer-resume; else printf "#!/bin/sh\n[ \"$1\" = \"post\" ] && sleep 6 && systemctl restart tb-visualizer.service\n" > /usr/lib/systemd/system-sleep/tb-visualizer-resume && chmod +x /usr/lib/systemd/system-sleep/tb-visualizer-resume; fi'))
 btn_sleep.grid(row=0, column=1, sticky="ew", padx=(3, 0), pady=2)
 
-btn_wd = tk.Button(grid_fix, text="Watchdog сбоев: ...", bg="#252830", fg="#e0e0e0", font=("sans-serif", 8), relief="flat", padx=6, pady=4,
+btn_wd = tk.Button(grid_fix, text="Watchdog сбоев: ...", bg="#252830", fg="#e0e0e0", relief="flat", padx=6, pady=4,
                    command=lambda: _sys_cmd("if [ -f /etc/systemd/system/tb-visualizer.service.d/restart.conf ]; then rm -f /etc/systemd/system/tb-visualizer.service.d/restart.conf; else mkdir -p /etc/systemd/system/tb-visualizer.service.d && printf '[Service]\nRestart=always\nRestartSec=2\n' > /etc/systemd/system/tb-visualizer.service.d/restart.conf; fi; systemctl daemon-reload"))
 btn_wd.grid(row=1, column=0, sticky="ew", padx=(0, 3), pady=2)
 
-btn_unfreeze = tk.Button(grid_fix, text="🔄 Сброс / Разморозить", bg="#2a2d36", fg="#ffcc55", font=("sans-serif", 8), relief="flat", padx=6, pady=4,
+btn_unfreeze = tk.Button(grid_fix, text="🔄 Сброс / Разморозить", bg="#2a2d36", fg="#ffcc55", relief="flat", padx=6, pady=4,
                          command=lambda: _sys_cmd("systemctl restart tb-visualizer.service"))
 btn_unfreeze.grid(row=1, column=1, sticky="ew", padx=(3, 0), pady=2)
 
@@ -281,8 +613,8 @@ def _restart_srv_and_refresh():
     restart_service()
     _refresh_fix_btns()
 
-tk.Button(srv_row, text="⏹ Остановить / Запустить", bg="#a93226", fg="white", activebackground="#c0392b", font=("sans-serif", 8, "bold"), relief="flat", pady=5, command=_toggle_srv_and_refresh).grid(row=0, column=0, sticky="ew", padx=(0, 3))
-tk.Button(srv_row, text="🔄 Перезапустить визуализатор", bg="#2471a3", fg="white", activebackground="#2980b9", font=("sans-serif", 8, "bold"), relief="flat", pady=5, command=_restart_srv_and_refresh).grid(row=0, column=1, sticky="ew", padx=(3, 0))
+tk.Button(srv_row, text="⏹ Остановить / Запустить", bg="#a93226", fg="white", activebackground="#c0392b", relief="flat", pady=5, command=_toggle_srv_and_refresh).grid(row=0, column=0, sticky="ew", padx=(0, 3))
+tk.Button(srv_row, text="🔄 Перезапустить визуализатор", bg="#2471a3", fg="white", activebackground="#2980b9", relief="flat", pady=5, command=_restart_srv_and_refresh).grid(row=0, column=1, sticky="ew", padx=(3, 0))
 
 def _refresh_fix_btns():
     en = subprocess.run(["systemctl", "is-enabled", "-q", "tb-visualizer.service"]).returncode == 0
@@ -294,7 +626,20 @@ def _refresh_fix_btns():
     btn_sleep.config(text=f"Фикс сна T1/T2: {'ВКЛ' if sl else 'ВЫКЛ'}", fg="#55ff88" if sl else "#ff6666")
     btn_wd.config(text=f"Watchdog сбоев: {'ВКЛ' if wd else 'ВЫКЛ'}", fg="#55ff88" if wd else "#ff6666")
     btn_fps.config(text=f"⚡ {'Эконом (30 FPS)' if fps_v <= 30 else 'Макс. (60 FPS)'}", fg="#ffdd55" if fps_v <= 30 else "#55ccff")
-    lbl_srv_status.config(text="● Служба активна" if act else "● Служба остановлена", fg="#55ff88" if act else "#ff6666")
+    _is_xp = bool(retro_xp_var.get()) if "retro_xp_var" in globals() else False
+    lbl_srv_status.config(
+        text="● Служба активна" if act else "● Служба остановлена",
+        bg="#ECE9D8" if _is_xp else "#181a1f",
+        fg=("#008000" if _is_xp else "#55ff88") if act else ("#CC0000" if _is_xp else "#ff6666")
+    )
+    if _is_xp:
+        for _b in (btn_auto, btn_sleep, btn_wd, btn_unfreeze, btn_fps):
+            _b.config(fg="#000000", bg="#F3F2EA", relief="raised", bd=2)
+    else:
+        btn_unfreeze.config(fg="#e5c07b", bg="#282c34", relief="flat", bd=0)
+        for _b in (btn_auto, btn_sleep, btn_wd, btn_fps):
+            _b.config(bg="#282c34", relief="flat", bd=0)
+
 
 _refresh_fix_btns()
 
@@ -499,12 +844,35 @@ for tv, tl in [("always", "Всегда"), ("on_change", "При смене тр
 make_stepper(pnl_oel, "Скорость бегущей строки:", oel_tspd_var, 8.0, 50.0, 2.0, is_int=False)
 make_stepper(pnl_oel, "Подсветка неактивных точек:", oel_grid_var, 0.0, 0.5, 0.02, is_int=False)
 
-pnl_old_disp = tk.LabelFrame(dyn_container, text=" СТАРЫЙ ДИСПЛЕЙ (НЕАКТИВНЫЕ ЭЛЕМЕНТЫ) ", bg="#181a1f", fg="#56b6c2", padx=8, pady=6)
+pnl_old_disp = tk.LabelFrame(dyn_container, text=" ЭФФЕКТЫ ЭКРАНА И РЕТРО-ДИСПЛЕЯ ", bg="#181a1f", fg="#56b6c2", padx=8, pady=6)
 old_disp_on_var = tk.BooleanVar(value=bool(cfg.get("old_display_on", True)))
 old_disp_var = tk.DoubleVar(value=float(cfg.get("old_display", 0.45)))
 old_tint_var = tk.StringVar(value=cfg.get("old_display_tint", "vfd_green"))
 
 tk.Checkbutton(pnl_old_disp, text="Включить эффект старого экрана (усилитель / VFD)", variable=old_disp_on_var, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(anchor="w")
+crt_effect_var = tk.BooleanVar(value=bool(cfg.get("crt_effect", False)))
+crt_int_var = tk.IntVar(value=int(cfg.get("crt_intensity", 55)))
+
+def _on_crt_change(*_):
+    cfg["crt_effect"] = bool(crt_effect_var.get())
+    cfg["crt_intensity"] = int(crt_int_var.get())
+    save_cfg(cfg)
+
+crt_row = tk.Frame(pnl_old_disp, bg="#181a1f")
+crt_row.pack(fill="x", pady=(1, 4))
+tk.Checkbutton(crt_row, text="📺 Эффект ЭЛТ-монитора (CRT сканлайны + RGB)", variable=crt_effect_var, bg="#181a1f", fg="#61afef", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", command=_on_crt_change).pack(side="left")
+
+crt_ctrl = tk.Frame(crt_row, bg="#181a1f")
+crt_ctrl.pack(side="right")
+lbl_crt_v = tk.Label(crt_ctrl, text=f"{crt_int_var.get()}%", bg="#21252b", fg="#e5c07b", width=5, anchor="center", padx=3, pady=1)
+def _adj_crt(d):
+    nv = max(15, min(100, int(crt_int_var.get()) + d))
+    crt_int_var.set(nv)
+    lbl_crt_v.configure(text=f"{nv}%")
+    _on_crt_change()
+tk.Button(crt_ctrl, text=" - ", bg="#282c34", fg="white", relief="flat", padx=5, pady=0, command=lambda: _adj_crt(-10)).pack(side="left")
+lbl_crt_v.pack(side="left", padx=2)
+tk.Button(crt_ctrl, text=" + ", bg="#282c34", fg="white", relief="flat", padx=5, pady=0, command=lambda: _adj_crt(10)).pack(side="left")
 make_stepper(pnl_old_disp, "Яркость проступающих элементов:", old_disp_var, 0.05, 1.0, 0.05, is_int=False)
 
 tint_row = tk.Frame(pnl_old_disp, bg="#181a1f")
@@ -544,6 +912,7 @@ def refresh_dynamic_panels():
     pnl_old_disp.pack(fill="x", pady=(10, 0))
 
 refresh_dynamic_panels()
+if "apply_ui_theme" in globals() and retro_xp_var.get(): apply_ui_theme()
 
 def update_live_preview():
     try:
@@ -580,4 +949,6 @@ def update_live_preview():
 
 root.after(100, update_live_preview)
 
+apply_ui_theme()
+apply_ui_theme()
 root.mainloop()

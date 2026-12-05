@@ -32,7 +32,7 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
     bass, mid, high = float(np.mean(vals[:12])) / 255.0, float(np.mean(vals[12:36])) / 255.0, float(np.mean(vals[36:])) / 255.0
     spd, br = float(cfg.get("oel_speed", 1.0)), float(cfg.get("oel_bass", 1.0))
     st["phase"] += dt * spd * (1.0 + bass * br * 2.0); ph = st["phase"]
-    sc = mode_name if mode_name in ("oel_hotline", "oel_300zx", "oel_cassette") else (cfg.get("oel_scene", "oel_dolphins") if mode_name == "oel_studio" else mode_name)
+    sc = mode_name if mode_name in ("oel_hotline", "oel_300zx", "oel_cassette", "oel_sysmon", "oel_winamp") else (cfg.get("oel_scene", "oel_dolphins") if mode_name == "oel_studio" else mode_name)
     if sc == "oel_demo":
         all_ids = [k for k in OEL_ORIG_RGB if k != "oel_demo"]
         if now_m - st["demo_t"] > 10.0: st["demo_t"] = now_m; st["demo_idx"] = (st["demo_idx"] + 1) % len(all_ids)
@@ -43,6 +43,442 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
     px_sz = max(2, min(5, int(cfg.get("oel_pixel", 3))))
     gh, gw = W // px_sz, max(20, vis_H // px_sz)
     grid = np.zeros((gw, gh), dtype=np.float32)
+    if sc == "oel_winamp":
+        import os as _os, pwd as _pwd, subprocess as _sp
+        rgb = np.zeros((gw, gh, 3), dtype=np.float32)
+        wa_bg = np.array([0.21, 0.23, 0.31], dtype=np.float32)
+        wa_panel = np.array([0.27, 0.30, 0.40], dtype=np.float32)
+        wa_hi = np.array([0.55, 0.60, 0.74], dtype=np.float32)
+        wa_lo = np.array([0.08, 0.09, 0.13], dtype=np.float32)
+        wa_lcd = np.array([0.11, 0.13, 0.19], dtype=np.float32)
+        wa_green = np.array([0.14, 0.98, 0.30], dtype=np.float32)
+        wa_green_d = np.array([0.05, 0.36, 0.12], dtype=np.float32)
+        wa_yel = np.array([0.98, 0.85, 0.14], dtype=np.float32)
+        wa_gold = np.array([0.85, 0.68, 0.22], dtype=np.float32)
+        wa_red = np.array([1.0, 0.22, 0.14], dtype=np.float32)
+        wa_white = np.array([0.96, 0.98, 1.0], dtype=np.float32)
+
+        rgb[:, :] = wa_bg
+        rgb[:, 1::2] = wa_bg * 0.90
+        if gh > 14:
+            rgb[:, gh - 4:gh - 1] = wa_panel
+            rgb[4:gw - 4:3, gh - 3] = wa_gold
+            rgb[4:gw - 4:3, gh - 2] = wa_hi
+        rgb[:, 0] = wa_lo; rgb[:, gh - 1] = wa_hi
+        rgb[0, :] = wa_hi; rgb[gw - 1, :] = wa_lo
+
+        dt_w = min(0.1, max(0.0, now_m - st.get("wa_last_t", now_m)))
+        st["wa_last_t"] = now_m
+        is_play = (float(np.mean(vals)) / 255.0) > 0.02
+        if is_play:
+            st["wa_sec"] = st.get("wa_sec", 0.0) + dt_w
+
+        if now_m - st.get("wa_poll", 0.0) > 1.5:
+            st["wa_poll"] = now_m
+            try:
+                for p in _pwd.getpwall():
+                    if 1000 <= p.pw_uid < 60000 and _os.path.exists(f"/run/user/{p.pw_uid}/bus"):
+                        out_w = _sp.check_output(
+                            ["su", "-s", "/bin/sh", p.pw_name, "-c",
+                             f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{p.pw_uid}/bus playerctl metadata --format '{{{{title}}}} - {{{{artist}}}}|{{{{position}}}}'"],
+                            stderr=_sp.DEVNULL, timeout=0.2
+                        ).decode("utf-8", "ignore").strip()
+                        if out_w and "|" in out_w:
+                            t_part, p_part = out_w.split("|", 1)
+                            if t_part.strip(" -"):
+                                st["wa_title"] = t_part.strip(" -").upper()
+                            if p_part.strip().isdigit():
+                                st["wa_sec"] = int(p_part.strip()) / 1_000_000.0
+                        break
+            except Exception:
+                pass
+
+        s1, s2 = int(gw * 0.34), int(gw * 0.71)
+        top_y = gh - 5 if gh > 14 else gh - 2
+        bot_y = 2
+        for sep in (s1, s2):
+            rgb[sep, bot_y:top_y] = wa_lo
+            rgb[sep + 1, bot_y:top_y] = wa_hi
+
+        lx0, lx1 = 4, s1 - 3
+        rgb[lx0:lx1, bot_y:top_y] = wa_lcd
+        rgb[lx0:lx1, bot_y] = wa_hi; rgb[lx0:lx1, top_y - 1] = wa_lo
+
+        DIG_W = {
+            0:(1,1,1,1,1,1,0), 1:(0,1,1,0,0,0,0), 2:(1,1,0,1,1,0,1), 3:(1,1,1,1,0,0,1),
+            4:(0,1,1,0,0,1,1), 5:(1,0,1,1,0,1,1), 6:(1,0,1,1,1,1,1), 7:(1,1,1,0,0,0,0),
+            8:(1,1,1,1,1,1,1), 9:(1,1,1,1,0,1,1)
+        }
+        def draw_wa_dig(y0, x0, d, col):
+            sg = DIG_W.get(d, DIG_W[0])
+            if sg[0] and x0 + 6 < top_y: rgb[y0:y0+4, x0+6] = col
+            if sg[1] and y0 + 3 < gw: rgb[y0+3, x0+3:x0+7] = col
+            if sg[2] and y0 + 3 < gw: rgb[y0+3, x0:x0+4] = col
+            if sg[3]: rgb[y0:y0+4, x0] = col
+            if sg[4]: rgb[y0, x0:x0+4] = col
+            if sg[5]: rgb[y0, x0+3:x0+7] = col
+            if sg[6] and x0 + 3 < top_y: rgb[y0:y0+4, x0+3] = col
+
+        sec_i = int(st.get("wa_sec", 0))
+        mm, ss = (sec_i // 60) % 100, sec_i % 60
+        if lx1 - lx0 > 40 and top_y - bot_y > 10:
+            for k_o in range(bot_y + 2, top_y - 2, 2):
+                rgb[lx0 + 2, k_o] = wa_hi
+            if is_play:
+                for k in range(3):
+                    rgb[lx0 + 5 + k, top_y - 7 + k // 2:top_y - 3 - k // 2] = wa_green
+            draw_wa_dig(lx0 + 10, top_y - 9, mm // 10, wa_green)
+            draw_wa_dig(lx0 + 15, top_y - 9, mm % 10, wa_green)
+            rgb[lx0 + 20, top_y - 4] = rgb[lx0 + 20, top_y - 7] = wa_green
+            draw_wa_dig(lx0 + 22, top_y - 9, ss // 10, wa_green)
+            draw_wa_dig(lx0 + 27, top_y - 9, ss % 10, wa_green)
+
+        sp_y0, sp_y1 = lx0 + 34, lx1 - 2
+        n_bars = 18
+        peaks_w = st.setdefault("wa_peaks", [0.0] * n_bars)
+        if sp_y1 - sp_y0 > n_bars * 2 and top_y - bot_y > 8:
+            bw = max(2, (sp_y1 - sp_y0) // n_bars)
+            max_h = max(4, top_y - bot_y - 2)
+            for bi in range(n_bars):
+                b_idx = min(len(vals) - 1, int((bi / float(n_bars)) * len(vals) * 0.85))
+                lvl = min(1.0, (float(vals[b_idx]) / 255.0) * br)
+                peaks_w[bi] = lvl if lvl >= peaks_w[bi] else max(0.0, peaks_w[bi] - dt_w * 0.85)
+                by0 = sp_y0 + bi * bw
+                by1 = min(sp_y1, by0 + max(1, bw - 1))
+                bh = int(lvl * max_h)
+                for xi in range(bh):
+                    frac = xi / float(max_h)
+                    col_b = wa_red if frac > 0.78 else (wa_yel if frac > 0.48 else wa_green)
+                    rgb[by0:by1, bot_y + 1 + xi] = col_b
+                pk_x = bot_y + 1 + min(max_h - 1, int(peaks_w[bi] * max_h))
+                rgb[by0:by1, pk_x] = wa_white
+
+        FONT_WA = {
+            'A':(2,5,7,5,5),'B':(6,5,6,5,6),'C':(3,4,4,4,3),'D':(6,5,5,5,6),'E':(7,4,6,4,7),
+            'F':(7,4,6,4,4),'G':(3,4,5,5,3),'H':(5,5,7,5,5),'I':(7,2,2,2,7),'J':(1,1,1,5,2),
+            'K':(5,5,6,5,5),'L':(4,4,4,4,7),'M':(5,7,5,5,5),'N':(5,7,7,5,5),'O':(2,5,5,5,2),
+            'P':(6,5,6,4,4),'Q':(2,5,5,6,3),'R':(6,5,6,5,5),'S':(3,4,2,1,6),'T':(7,2,2,2,2),
+            'U':(5,5,5,5,7),'V':(5,5,5,5,2),'W':(5,5,5,7,5),'X':(5,5,2,5,5),'Y':(5,5,2,2,2),
+            'Z':(7,1,2,4,7),'0':(7,5,5,5,7),'1':(2,6,2,2,7),'2':(6,1,2,4,7),'3':(6,1,6,1,6),
+            '4':(5,5,7,1,1),'5':(7,4,6,1,6),'6':(3,4,6,5,2),'7':(7,1,2,4,4),'8':(7,5,7,5,7),
+            '9':(7,5,7,1,6),'-':(0,0,7,0,0),':':(0,2,0,2,0),'.':(0,0,0,0,2),'*':(5,2,7,2,5),
+            ' ':(0,0,0,0,0),'А':(2,5,7,5,5),'Б':(7,4,6,5,6),'В':(6,5,6,5,6),'Г':(7,4,4,4,4),
+            'Д':(3,5,5,7,5),'Е':(7,4,6,4,7),'Ж':(5,7,2,7,5),'З':(6,1,2,1,6),'И':(5,5,7,5,5),
+            'Й':(2,5,7,5,5),'К':(5,5,6,5,5),'Л':(3,5,5,5,5),'М':(5,7,5,5,5),'Н':(5,5,7,5,5),
+            'О':(2,5,5,5,2),'П':(7,5,5,5,5),'Р':(6,5,6,4,4),'С':(3,4,4,4,3),'Т':(7,2,2,2,2),
+            'У':(5,5,3,1,6),'Ф':(2,7,7,2,2),'Х':(5,5,2,5,5),'Ц':(5,5,5,7,1),'Ч':(5,5,7,1,1),
+            'Ш':(5,5,5,5,7),'Щ':(5,5,5,7,1),'Ы':(4,4,6,5,6),'Ь':(4,4,6,5,6),'Э':(6,1,3,1,6),
+            'Ю':(5,7,7,7,5),'Я':(3,5,3,5,5)
+        }
+        def draw_wa_str(y_start, x_top, y_min, y_max, txt, col):
+            cy = y_start
+            for ch in txt:
+                if cy >= y_max: break
+                if cy + 3 > y_min:
+                    gl = FONT_WA.get(ch, FONT_WA[' '])
+                    for ri, rb in enumerate(gl):
+                        xr = x_top - ri
+                        if bot_y < xr < top_y:
+                            for ci in range(3):
+                                if (rb >> (2 - ci)) & 1 and y_min <= cy + ci < y_max:
+                                    rgb[cy + ci, xr] = col
+                cy += 4
+
+        mx0, mx1 = s1 + 4, s2 - 3
+        mid_x = (bot_y + top_y) // 2 + 1
+        rgb[mx0:mx1, mid_x:top_y] = wa_lcd
+        rgb[mx0:mx1, mid_x] = wa_hi; rgb[mx0:mx1, top_y - 1] = wa_lo
+
+        trk_s = st.get("wa_title", "1. CRUSHER-P - ECHO (3:50)") + "   ***   "
+        span_px = len(trk_s) * 4
+        scroll_off = int(now_m * 16.0) % max(1, span_px)
+        draw_wa_str(mx0 + 3 - scroll_off, top_y - 2, mx0 + 2, mx1 - 2, trk_s + trk_s, wa_green)
+
+        draw_wa_str(mx0 + 3, mid_x - 2, mx0 + 2, mx1 - 2, "128KBPS 48KHZ", wa_green)
+        draw_wa_str(mx1 - 26, mid_x - 2, mx0 + 2, mx1 - 2, "STEREO", wa_green if is_play else wa_green_d)
+        sl_y0, sl_y1 = mx0 + 3, mx1 - 3
+        if sl_y1 > sl_y0 + 10 and mid_x - 7 > bot_y:
+            rgb[sl_y0:sl_y1, bot_y + 2] = wa_lo
+            rgb[sl_y0:sl_y1, bot_y + 3] = wa_yel
+            knob_y = sl_y0 + int(((sl_y1 - sl_y0 - 4) * min(100, int(cfg.get("tb_brightness", 100)))) / 100.0)
+            rgb[knob_y:knob_y + 4, bot_y + 1:bot_y + 5] = wa_hi
+            rgb[knob_y + 1:knob_y + 3, bot_y + 2:bot_y + 4] = wa_gold
+
+        rx0, rx1 = s2 + 4, gw - 4
+        if rx1 - rx0 > 24 and top_y - bot_y > 10:
+            rgb[rx0:rx1, bot_y:top_y] = wa_lcd
+            rgb[rx0:rx1, bot_y] = wa_hi; rgb[rx0:rx1, top_y - 1] = wa_lo
+            cur_t = st.get("wa_title", "1. CRUSHER-P - ECHO")[:18]
+            draw_wa_str(rx0 + 3, top_y - 2, rx0 + 2, rx1 - 3, "1. " + cur_t, wa_white)
+            draw_wa_str(rx0 + 3, top_y - 8, rx0 + 2, rx1 - 3, "2. M83 - MIDNIGHT CITY", wa_green)
+            rgb[rx1 - 3:rx1 - 1, bot_y + 2:top_y - 2] = wa_panel
+            rgb[rx1 - 3:rx1 - 1, top_y - 6:top_y - 3] = wa_gold
+
+        cmode = cfg.get("oel_color_mode", "orig")
+        if cmode != "orig":
+            lum = np.mean(rgb, axis=2, keepdims=True)
+            if cmode == "wallpaper": cr, cg, cb = r_m / 255.0, g_m / 255.0, b_m / 255.0
+            else:
+                hx = cfg.get("oel_custom_color", "#1eff46").lstrip("#")
+                cr, cg, cb = int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0
+            rgb = lum * np.array([cr, cg, cb], dtype=np.float32)
+        u32 = ((np.clip(rgb[:, :, 0] * 255, 0, 255).astype(np.uint32) << 16) | (np.clip(rgb[:, :, 1] * 255, 0, 255).astype(np.uint32) << 8) | np.clip(rgb[:, :, 2] * 255, 0, 255).astype(np.uint32))
+        up = np.repeat(np.repeat(u32, px_sz, axis=0), px_sz, axis=1)
+        uh, uw = min(vis_H, up.shape[0]), min(W, up.shape[1])
+        fb[:uh, :uw] = up[:uh, :uw]
+        return
+
+    if sc == "oel_sysmon":
+        import os as _os, glob as _glob
+        rgb = np.zeros((gw, gh, 3), dtype=np.float32)
+        bg_c = np.array([0.015, 0.022, 0.035], dtype=np.float32)
+        grid_c = np.array([0.035, 0.06, 0.095], dtype=np.float32)
+        brd_c = np.array([0.18, 0.42, 0.58], dtype=np.float32)
+        c_cyan = np.array([0.15, 0.92, 1.0], dtype=np.float32)
+        c_cyan_d = np.array([0.04, 0.20, 0.28], dtype=np.float32)
+        c_green = np.array([0.16, 1.0, 0.52], dtype=np.float32)
+        c_amb = np.array([1.0, 0.72, 0.14], dtype=np.float32)
+        c_red = np.array([1.0, 0.24, 0.20], dtype=np.float32)
+        c_dim = np.array([0.05, 0.09, 0.14], dtype=np.float32)
+
+        rgb[:, :] = bg_c
+        rgb[::4, 2:gh - 2:4] = grid_c
+        rgb[:, 0] = rgb[:, gh - 1] = brd_c
+        rgb[0, :] = rgb[gw - 1, :] = brd_c
+
+        if now_m - st.get("sm_poll", 0.0) > 0.6:
+            st["sm_poll"] = now_m
+            # 1. CPU ядра и общий %
+            try:
+                cur_times = []
+                with open("/proc/stat", "r") as f:
+                    for line in f:
+                        if line.startswith("cpu") and line[3:4].isdigit():
+                            parts = [int(x) for x in line.split()[1:8]]
+                            idle = parts[3] + (parts[4] if len(parts) > 4 else 0)
+                            cur_times.append((sum(parts), idle))
+                prev_times = st.get("sm_prev_cpu", cur_times)
+                loads = []
+                for (t1, i1), (t0, i0) in zip(cur_times, prev_times):
+                    dt_t = max(1, t1 - t0)
+                    loads.append(max(0.0, min(1.0, 1.0 - max(0, i1 - i0) / float(dt_t))))
+                st["sm_prev_cpu"] = cur_times
+                if loads:
+                    st["sm_cores"] = loads
+                    st["sm_cpu"] = sum(loads) / len(loads)
+            except Exception:
+                pass
+
+            # 2. Частота CPU (GHz)
+            try:
+                freqs = []
+                for fp in _glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq"):
+                    freqs.append(int(open(fp).read().strip()) / 1_000_000.0)
+                if freqs:
+                    st["sm_ghz"] = max(freqs)
+            except Exception:
+                st["sm_ghz"] = 2.4
+
+            # 3. RAM (ГБ и %)
+            try:
+                mem = {}
+                with open("/proc/meminfo", "r") as f:
+                    for line in f:
+                        k, v = line.split(":")
+                        mem[k] = int(v.strip().split()[0])
+                tot_m = max(1, mem.get("MemTotal", 1))
+                avail_m = mem.get("MemAvailable", mem.get("MemFree", 0))
+                used_m = max(0, tot_m - avail_m)
+                st["sm_ram"] = max(0.0, min(1.0, used_m / float(tot_m)))
+                st["sm_ram_gb"] = used_m / (1024.0 * 1024.0)
+            except Exception:
+                pass
+
+            # 4. Температура CPU
+            try:
+                temps = []
+                for tp in _glob.glob("/sys/class/thermal/thermal_zone*/temp"):
+                    v = int(open(tp).read().strip())
+                    if 15000 < v < 115000:
+                        temps.append(v / 1000.0)
+                if temps:
+                    st["sm_temp"] = int(round(max(temps)))
+            except Exception:
+                pass
+
+            # 5. Сетевая активность (RX / TX)
+            try:
+                rx_b, tx_b = 0, 0
+                with open("/proc/net/dev") as f:
+                    for ln in f.readlines()[2:]:
+                        if ":" in ln and not ln.strip().startswith("lo:"):
+                            pts = ln.split(":")[1].split()
+                            rx_b += int(pts[0]); tx_b += int(pts[8])
+                prx, ptx = st.get("sm_prx", rx_b), st.get("sm_ptx", tx_b)
+                st["sm_rx_act"] = min(1.0, max(0, rx_b - prx) / 150000.0)
+                st["sm_tx_act"] = min(1.0, max(0, tx_b - ptx) / 80000.0)
+                st["sm_prx"], st["sm_ptx"] = rx_b, tx_b
+            except Exception:
+                pass
+
+            # 6. Батарея и мощность (W)
+            try:
+                for bp in _glob.glob("/sys/class/power_supply/BAT*"):
+                    cap_f = _os.path.join(bp, "capacity")
+                    st_f = _os.path.join(bp, "status")
+                    pw_f = _os.path.join(bp, "power_now")
+                    cu_f = _os.path.join(bp, "current_now")
+                    vo_f = _os.path.join(bp, "voltage_now")
+                    if _os.path.exists(cap_f):
+                        st["sm_bat"] = int(open(cap_f).read().strip())
+                    if _os.path.exists(st_f):
+                        st["sm_chg"] = open(st_f).read().strip().lower() in ("charging", "full")
+                    watts = 0
+                    if _os.path.exists(pw_f):
+                        watts = int(round(int(open(pw_f).read().strip()) / 1_000_000.0))
+                    elif _os.path.exists(cu_f) and _os.path.exists(vo_f):
+                        watts = int(round((int(open(cu_f).read().strip()) * int(open(vo_f).read().strip())) / 1e12))
+                    st["sm_watts"] = max(0, min(99, watts))
+                    break
+            except Exception:
+                pass
+
+            hist = st.get("sm_hist", [])
+            hist.append((st.get("sm_cpu", 0.1), st.get("sm_ram", 0.3)))
+            if len(hist) > 140:
+                hist = hist[-140:]
+            st["sm_hist"] = hist
+
+        FONT_M = {
+            'C':(3,4,4,4,3),'P':(6,5,6,4,4),'U':(5,5,5,5,7),'R':(6,5,6,5,5),'A':(2,5,7,5,5),
+            'M':(5,7,5,5,5),'T':(7,2,2,2,2),'E':(7,4,6,4,7),'B':(6,5,6,5,6),'G':(3,4,5,5,3),
+            'W':(5,5,5,7,5),'H':(5,5,7,5,5),'Z':(7,1,2,4,7),'X':(5,5,2,5,5),'N':(5,7,7,5,5),
+            '0':(7,5,5,5,7),'1':(2,6,2,2,7),'2':(6,1,2,4,7),'3':(6,1,6,1,6),'4':(5,5,7,1,1),
+            '5':(7,4,6,1,6),'6':(3,4,6,5,2),'7':(7,1,2,4,4),'8':(7,5,7,5,7),'9':(7,5,7,1,6),
+            '%':(5,1,2,4,5),'.':(0,0,0,0,2),'°':(2,5,2,0,0),' ':(0,0,0,0,0)
+        }
+        def draw_mtxt(y0, x_top, y_max, text_s, col):
+            cy_t = y0
+            for ch in text_s:
+                if cy_t + 3 >= y_max:
+                    break
+                gl = FONT_M.get(ch, FONT_M[' '])
+                for r_i, bits in enumerate(gl):
+                    px_r = x_top - r_i
+                    if 1 <= px_r < gh - 1:
+                        for c_i in range(3):
+                            if (bits >> (2 - c_i)) & 1:
+                                rgb[cy_t + c_i, px_r] = col
+                cy_t += 4
+
+        # 4 секции: [CPU 0..27%] | [График+Сеть 27..61%] | [RAM+TEMP 61..82%] | [BAT+W 82..100%]
+        s1, s2, s3 = int(gw * 0.27), int(gw * 0.61), int(gw * 0.82)
+        for sep in (s1, s2, s3):
+            rgb[sep, 1:gh - 1] = brd_c
+            if sep + 1 < gw:
+                rgb[sep + 1, 1:gh - 1] = c_dim
+
+        # --- СЕКЦИЯ 1: CPU %, частота GHz и столбики по каждому ядру ---
+        cpu_pct = int(round(st.get("sm_cpu", 0.1) * 100))
+        ghz_v = st.get("sm_ghz", 2.4)
+        cpu_col = c_red if cpu_pct >= 85 else (c_amb if cpu_pct >= 60 else c_cyan)
+        draw_mtxt(4, gh - 3, s1 - 2, f"CPU {cpu_pct}%", cpu_col)
+        draw_mtxt(4, gh - 10, s1 - 2, f"{ghz_v:.1f}GHZ", c_amb)
+
+        cores = st.get("sm_cores", [0.15, 0.2, 0.1, 0.25])
+        c_y0, c_y1 = 4, s1 - 3
+        cw = max(3, (c_y1 - c_y0) // max(1, len(cores)) - 1)
+        max_ch = max(4, gh - 18)
+        for ci, cl in enumerate(cores):
+            yy0 = c_y0 + ci * (cw + 1)
+            yy1 = min(c_y1, yy0 + cw)
+            if yy1 > yy0:
+                fh = int(2 + cl * max_ch)
+                cc = c_red if cl > 0.8 else (c_amb if cl > 0.55 else c_cyan)
+                for x in range(2, 2 + max_ch, 2):
+                    rgb[yy0:yy1, x] = cc if x <= fh else c_dim
+                if fh > 3:
+                    rgb[yy0:yy1, min(gh - 17, 2 + fh)] = [0.9, 1.0, 1.0]
+
+        # --- СЕКЦИЯ 2: Живая осциллограмма CPU + RAM и индикаторы сети RX/TX ---
+        hist = st.get("sm_hist", [(0.1, 0.3)])
+        gx0, gx1 = s1 + 4, s2 - 14
+        span_g = max(1, gx1 - gx0)
+        g_top = gh - 4
+        for i in range(span_g):
+            h_idx = int((i / float(span_g)) * len(hist))
+            c_v, r_v = hist[min(len(hist) - 1, h_idx)]
+            yy = gx0 + i
+            xc = min(g_top, max(2, int(2 + c_v * (g_top - 2))))
+            xr = min(g_top, max(2, int(2 + r_v * (g_top - 2))))
+            rgb[yy, 2:xc] = c_cyan_d
+            rgb[yy, xc] = c_cyan
+            rgb[yy, xr] = np.maximum(rgb[yy, xr], c_amb)
+
+        # Вертикальные индикаторы сетевой активности RX (приём) и TX (отдача)
+        rx_h = int(2 + st.get("sm_rx_act", 0.05) * (gh - 6))
+        tx_h = int(2 + st.get("sm_tx_act", 0.05) * (gh - 6))
+        for x in range(2, gh - 3, 2):
+            rgb[s2 - 10:s2 - 7, x] = c_green if x <= rx_h else c_dim
+            rgb[s2 - 5:s2 - 2, x] = c_amb if x <= tx_h else c_dim
+
+        # --- СЕКЦИЯ 3: RAM (ГБ + многосегментная шкала) и TEMP (°C + термошкала) ---
+        ram_pct = int(round(st.get("sm_ram", 0.35) * 100))
+        ram_gb = st.get("sm_ram_gb", 3.2)
+        temp_v = st.get("sm_temp", 48)
+        r_col = c_red if ram_pct >= 88 else (c_amb if ram_pct >= 70 else c_green)
+        t_col = c_red if temp_v >= 82 else (c_amb if temp_v >= 65 else c_cyan)
+
+        draw_mtxt(s2 + 4, gh - 3, s3 - 2, f"RAM {ram_gb:.1f}G", r_col)
+        draw_mtxt(s2 + 4, gh - 10, s3 - 2, f"TMP {temp_v}°C", t_col)
+
+        bar_y0, bar_y1 = s2 + 4, s3 - 4
+        bw_len = max(6, bar_y1 - bar_y0)
+        if gh > 18:
+            # Шкала RAM
+            rf = int(bw_len * (ram_pct / 100.0))
+            for y_s in range(bar_y0, bar_y1, 2):
+                rgb[y_s, 8:11] = r_col if (y_s - bar_y0) <= rf else c_dim
+            # Шкала TEMP
+            tf = int(bw_len * max(0.0, min(1.0, (temp_v - 30.0) / 68.0)))
+            for y_s in range(bar_y0, bar_y1, 2):
+                rgb[y_s, 3:6] = t_col if (y_s - bar_y0) <= tf else c_dim
+
+        # --- СЕКЦИЯ 4: Батарея MacBook + Ваттметр (W) ---
+        bat_v = st.get("sm_bat", 85)
+        is_chg = st.get("sm_chg", False)
+        watts = st.get("sm_watts", 12)
+        b_col = c_red if bat_v <= 15 else (c_amb if is_chg else c_green)
+        draw_mtxt(s3 + 4, gh - 3, gw - 2, f"BAT {bat_v}%", b_col)
+        draw_mtxt(s3 + 4, gh - 10, gw - 2, f"{watts}W", c_amb if is_chg else c_cyan)
+
+        by0, by1 = s3 + 4, gw - 6
+        if by1 > by0 + 10 and gh > 18:
+            rgb[by0:by1, 3:10] = c_dim
+            rgb[by0:by1, 3] = rgb[by0:by1, 9] = brd_c
+            rgb[by0, 3:10] = rgb[by1 - 1, 3:10] = brd_c
+            rgb[by1:by1 + 2, 5:8] = brd_c
+            fill_b = int(((by1 - by0 - 2) * bat_v) / 100.0)
+            if fill_b > 0:
+                rgb[by0 + 1:by0 + 1 + fill_b, 4:9] = b_col
+            if is_chg:
+                mb = (by0 + by1) // 2
+                rgb[mb - 2:mb + 3, 5:8] = [1.0, 0.95, 0.4]
+
+        cmode = cfg.get("oel_color_mode", "orig")
+        if cmode != "orig":
+            lum = np.mean(rgb, axis=2, keepdims=True)
+            if cmode == "wallpaper": cr, cg, cb = r_m / 255.0, g_m / 255.0, b_m / 255.0
+            else:
+                hx = cfg.get("oel_custom_color", "#38e8ff").lstrip("#")
+                cr, cg, cb = int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0
+            rgb = lum * np.array([cr, cg, cb], dtype=np.float32)
+        u32 = ((np.clip(rgb[:, :, 0] * 255, 0, 255).astype(np.uint32) << 16) | (np.clip(rgb[:, :, 1] * 255, 0, 255).astype(np.uint32) << 8) | np.clip(rgb[:, :, 2] * 255, 0, 255).astype(np.uint32))
+        up = np.repeat(np.repeat(u32, px_sz, axis=0), px_sz, axis=1)
+        uh, uw = min(vis_H, up.shape[0]), min(W, up.shape[1])
+        fb[:uh, :uw] = up[:uh, :uw]
+        return
+
     if sc == "oel_cassette":
         import time as _tm, os as _os, pwd as _pwd, subprocess as _sp
         rgb = np.zeros((gw, gh, 3), dtype=np.float32)
