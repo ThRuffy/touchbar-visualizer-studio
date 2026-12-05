@@ -67,25 +67,33 @@ sudo systemctl enable --now tb-visualizer.service
 
 ### Режимы визуализации (2170×60 px)
 
-1. **FL Studio (Таймер + Осциллограмма + Peak Meter)**
+1. **Pioneer / Carrozzeria OEL (25 ретро-сцен)**
+   ![Pioneer OEL](assets/mode_oel.png)
+2. **Nissan 300ZX Z31 (Цифровая приборка 80-х)**
+   ![Nissan 300ZX Z31](assets/mode_300zx.png)
+3. **Кассетная дека Nakamichi 80-х**
+   ![Кассетная дека Nakamichi](assets/mode_cassette.png)
+4. **Hotline Miami (Ночной город и спорткар)**
+   ![Hotline Miami](assets/mode_hotline.png)
+5. **FL Studio (Таймер + Осциллограмма + Peak Meter)**
    ![FL Studio](assets/mode_fl_studio.png)
-2. **Гладкая волна**
+6. **Гладкая волна**
    ![Smooth Wave](assets/mode_smooth_wave.png)
-3. **Neon Pulse**
+7. **Neon Pulse**
    ![Neon Pulse](assets/mode_neon_pulse.png)
-4. **Волна от центра**
+8. **Волна от центра**
    ![Center Wave](assets/mode_center_wave.png)
-5. **Fire Equalizer**
+9. **Fire Equalizer**
    ![Fire Equalizer](assets/mode_fire_eq.png)
-6. **Retro Synthwave**
+10. **Retro Synthwave**
    ![Retro Synthwave](assets/mode_synthwave.png)
-7. **Cyber Matrix**
+11. **Cyber Matrix**
    ![Cyber Matrix](assets/mode_cyber_matrix.png)
-8. **Классические столбики**
+12. **Классические столбики**
    ![Classic Bars](assets/mode_classic_bars.png)
-9. **Симметричные столбики**
+13. **Симметричные столбики**
    ![Mirror Bars](assets/mode_mirror_bars.png)
-10. **Сегментированные блоки (Hi-Fi)**
+14. **Сегментированные блоки (Hi-Fi)**
     ![Segmented Hi-Fi](assets/mode_segmented.png)
 
 ## Тесты производительности
