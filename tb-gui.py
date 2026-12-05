@@ -11,18 +11,20 @@ CFG_PATH = os.path.expanduser("~/.config/tb-visualizer.json")
 ERR_PATH = "/dev/shm/tb_error.log"
 
 MODES = [
+    ("oel_studio", "Pioneer / Carrozzeria OEL (25 ретро-сцен)"),
+    ("oel_300zx", "Nissan 300ZX Z31 (цифровая приборка 80-х)"),
+    ("oel_cassette", "Кассетная дека Nakamichi 80-х (бобины + VFD)"),
+    ("oel_hotline", "Hotline Miami (пальмы, город и спорткар)"),
     ("fl_studio", "FL Studio (Таймер + Осциллограмма + Peak Meter)"),
-    ("smooth_wave", "Гладкая волна (непрерывная линия)"),
-    ("neon_pulse", "Neon Pulse (волна с зеркальным отражением)"),
-    ("center_wave", "Волна от центра (звуковая дорожка)"),
-    ("fire_eq", "Fire Equalizer (огненный тепловой спектр)"),
-    ("synthwave", "Retro Synthwave (ретро-сетка 80-х)"),
-    ("cyber_matrix", "Cyber Matrix (цифровой дождь от басов)"),
     ("bars", "Классические столбики"),
     ("mirror_bars", "Симметричные столбики (от центра)"),
     ("segments", "Сегментированные блоки (Hi-Fi)"),
-    ("oel_studio", "Pioneer / Carrozzeria OEL (25 ретро-анимаций)"),
-    ("oel_hotline", "Hotline Miami (пальмы и ночной город)"),
+    ("fire_bars", "Fire Equalizer (огненный тепловой спектр)"),
+    ("smooth_wave", "Гладкая волна (непрерывная линия)"),
+    ("neon_pulse", "Neon Pulse (волна с зеркальным отражением)"),
+    ("center_wave", "Волна от центра (звуковая дорожка)"),
+    ("synthwave", "Retro Synthwave (ретро-сетка 80-х)"),
+    ("cyber_matrix", "Cyber Matrix (цифровой дождь от басов)"),
 ]
 
 DEFAULT_CFG = {
@@ -83,40 +85,6 @@ def check_dependencies_screen():
     if not missing_desc:
         return True
 
-    err_root = tk.Tk()
-    err_root.title("Touch Bar Visualizer Studio — Проверка системы")
-    err_root.configure(bg="#000000")
-    err_root.geometry("820x460")
-    box = tk.Frame(err_root, bg="#000000", padx=32, pady=28)
-    box.pack(fill="both", expand=True)
-
-    tk.Label(box, text="НЕ УСТАНОВЛЕНЫ НЕОБХОДИМЫЕ КОМПОНЕНТЫ", bg="#000000", fg="#ffffff", font=("sans-serif", 15, "bold"), anchor="w").pack(fill="x", pady=(0, 12))
-    tk.Label(box, text="Для работы визуализатора и сенсорного управления требуются следующие пакеты:", bg="#000000", fg="#cccccc", font=("sans-serif", 11), anchor="w").pack(fill="x", pady=(0, 12))
-    tk.Label(box, text="\n".join(missing_desc), bg="#000000", fg="#ffffff", font=("monospace", 11), justify="left", anchor="w").pack(fill="x", pady=(0, 18))
-
-    if missing_pkgs:
-        install_cmd = "sudo pacman -S --needed " + " ".join(missing_pkgs)
-        tk.Label(box, text="Скопируйте и выполните команду в терминале для установки:", bg="#000000", fg="#cccccc", font=("sans-serif", 11), anchor="w").pack(fill="x", pady=(0, 6))
-        cmd_entry = tk.Entry(box, bg="#111111", fg="#ffffff", insertbackground="#ffffff", font=("monospace", 12, "bold"), relief="solid", bd=1)
-        cmd_entry.insert(0, install_cmd)
-        cmd_entry.configure(state="readonly")
-        cmd_entry.pack(fill="x", ipady=8, pady=(0, 14))
-
-        btn_row = tk.Frame(box, bg="#000000")
-        btn_row.pack(fill="x")
-        lbl_copied = tk.Label(btn_row, text="", bg="#000000", fg="#ffffff", font=("sans-serif", 10))
-        def copy_cmd():
-            err_root.clipboard_clear()
-            err_root.clipboard_append(install_cmd)
-            err_root.update()
-            lbl_copied.configure(text="✓ Скопировано в буфер обмена!")
-        tk.Button(btn_row, text="📋 Скопировать команду установки", bg="#ffffff", fg="#000000", font=("sans-serif", 11, "bold"), relief="flat", padx=16, pady=8, command=copy_cmd).pack(side="left")
-        lbl_copied.pack(side="left", padx=14)
-
-    def retry():
-        err_root.destroy()
-        os.execv(sys.executable, [sys.executable] + sys.argv)
-    tk.Button(box, text="🔄 Проверить снова", bg="#222222", fg="#ffffff", font=("sans-serif", 10), relief="flat", padx=14, pady=6, command=retry).pack(anchor="w", pady=(18, 0))
     err_root.mainloop()
     return False
 
@@ -129,38 +97,27 @@ root.title("Touch Bar Visualizer Studio")
 root.configure(bg="#181a1f")
 root.geometry("1130x820")
 
-top_bar = tk.Frame(root, bg="#181a1f")
-top_bar.pack(fill="x", padx=12, pady=(10, 4))
-
-def restart_service():
-    subprocess.Popen(["sudo", "systemctl", "restart", "tb-visualizer.service"])
-
-def toggle_service():
-    res = subprocess.run(["systemctl", "is-active", "tb-visualizer.service"], capture_output=True, text=True)
-    action = "stop" if res.stdout.strip() == "active" else "start"
-    subprocess.Popen(["sudo", "systemctl", action, "tb-visualizer.service"])
-
-tk.Button(top_bar, text="⏹ Остановить / Запустить службу", bg="#c0392b", fg="white", relief="flat", padx=12, pady=6, command=toggle_service).pack(side="left", fill="x", expand=True, padx=(0, 6))
-tk.Button(top_bar, text="🔄 Перезапустить визуализатор", bg="#2980b9", fg="white", relief="flat", padx=12, pady=6, command=restart_service).pack(side="right", padx=(6, 0))
-
-preview_frame = tk.LabelFrame(root, text=" Живой предпросмотр Touch Bar (Real-Time 1:1) ", bg="#181a1f", fg="#abb2bf", padx=8, pady=6)
-preview_frame.pack(fill="x", padx=12, pady=6)
+preview_frame = tk.LabelFrame(root, text=" ЖИВОЙ ПРЕДПРОСМОТР TOUCH BAR (1:1) ", bg="#181a1f", fg="#abb2bf", font=("sans-serif", 9, "bold"), padx=8, pady=5)
+preview_frame.pack(fill="x", padx=12, pady=(8, 4))
 
 preview_enabled = tk.BooleanVar(value=True)
 prev_hdr = tk.Frame(preview_frame, bg="#181a1f")
-prev_hdr.pack(fill="x", pady=(0, 4))
+prev_hdr.pack(fill="x", pady=(0, 3))
+
+lbl_srv_status = tk.Label(prev_hdr, text="● Служба активна", bg="#181a1f", fg="#55ff88", font=("sans-serif", 9, "bold"))
+lbl_srv_status.pack(side="left")
 
 def toggle_preview():
     on = not preview_enabled.get()
     preview_enabled.set(on)
     if on:
-        btn_prev_toggle.configure(text="👁 Выключить превью (экономия CPU)", bg="#282c34")
+        btn_prev_toggle.configure(text="👁 Скрыть превью", bg="#282c34")
         preview_label.pack(pady=(2, 0))
     else:
-        btn_prev_toggle.configure(text="👁 Включить превью", bg="#3e4451")
+        btn_prev_toggle.configure(text="👁 Показать превью", bg="#3e4451")
         preview_label.pack_forget()
 
-btn_prev_toggle = tk.Button(prev_hdr, text="👁 Выключить превью (экономия CPU)", bg="#282c34", fg="#dcdfe4", relief="flat", padx=8, pady=2, command=toggle_preview)
+btn_prev_toggle = tk.Button(prev_hdr, text="👁 Скрыть превью", bg="#282c34", fg="#dcdfe4", font=("sans-serif", 9), relief="flat", padx=8, pady=2, command=toggle_preview)
 btn_prev_toggle.pack(side="right")
 
 PW, PH = 1085, 60
@@ -168,17 +125,93 @@ preview_label = tk.Label(preview_frame, bg="#000000", bd=1, relief="sunken")
 preview_label.pack(pady=(2, 0))
 err_box = tk.Text(preview_frame, height=4, bg="#2c1215", fg="#ff7b72", font=("monospace", 9), relief="flat")
 
+main_cols = tk.Frame(root, bg="#181a1f")
+main_cols.pack(fill="both", expand=True, padx=12, pady=4)
+left_col = tk.Frame(main_cols, bg="#181a1f")
+left_col.pack(side="left", fill="both", expand=True, padx=(0, 6))
+right_col = tk.Frame(main_cols, bg="#181a1f")
+right_col.pack(side="right", fill="both", expand=True, padx=(6, 0))
+
+mode_frame = tk.LabelFrame(left_col, text=" РЕЖИМ ВИЗУАЛИЗАЦИИ ", bg="#181a1f", fg="#61afef", font=("sans-serif", 9, "bold"), padx=8, pady=5)
+mode_frame.pack(fill="x", pady=(0, 6))
+mode_var = tk.StringVar(value=cfg["mode"])
+
+def on_change(*_):
+    cfg.update({
+        "mode": mode_var.get(), "use_noctalia": noctalia_var.get(), "custom_fill": custom_fill_var.get(),
+        "bottom_dim": dim_var.get(), "saturation": sat_var.get(), "gain": gain_var.get(),
+        "bar_gap": int(gap_var.get()), "show_buttons": btns_var.get(), "show_peaks": peaks_var.get(),
+        "line_thickness": int(thick_var.get()), "wave_smooth": int(smooth_var.get()),
+        "peak_fall": fall_var.get(), "segments_count": int(segs_var.get()),
+        "fl_timer_mode": fl_timer_var.get(), "fl_sharpness": fl_sharp_var.get(),
+        "fl_timer_w": int(fl_tw_var.get()), "fl_meter_w": int(fl_mw_var.get()),
+        "matrix_speed": mat_spd_var.get(), "reflect_size": ref_size_var.get(), "reflect_dim": ref_dim_var.get(),
+        "old_display_on": old_disp_on_var.get(), "old_display": old_disp_var.get(), "old_display_tint": old_tint_var.get(),
+        "oel_theme": oel_cmode_var.get(), "oel_scene": oel_scene_var.get(), "oel_color_mode": oel_cmode_var.get(),
+        "oel_custom_color": oel_ccolor_var.get(), "oel_speed": oel_spd_var.get(), "oel_bass": oel_bass_var.get(),
+        "oel_pixel": int(oel_px_var.get()), "oel_grid": oel_grid_var.get(),
+        "oel_ticker_mode": oel_tmode_var.get(), "oel_ticker_speed": oel_tspd_var.get(),
+    })
+    save_cfg(cfg)
+    refresh_dynamic_panels()
+
+CATEGORY_HEADERS = {
+    "oel_studio": "── Ретро-техника и авто 80-х ──",
+    "fl_studio": "── Эквалайзеры и волны ──",
+    "synthwave": "── Киберпанк и матрица ──",
+}
+
+for m_key, m_label in MODES:
+    if not m_key or not m_label or not m_label.strip():
+        continue
+    if m_key in CATEGORY_HEADERS:
+        tk.Label(mode_frame, text=CATEGORY_HEADERS[m_key], bg="#181a1f", fg="#5c6370", font=("sans-serif", 8, "bold"), anchor="w").pack(fill="x", pady=(3, 1))
+    tk.Radiobutton(mode_frame, text=m_label, variable=mode_var, value=m_key, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", anchor="w", command=on_change).pack(fill="x", pady=0)
+
+def make_stepper(parent, label_text, var, min_v, max_v, step_v, is_int=False, pady_top=3):
+    row = tk.Frame(parent, bg="#181a1f")
+    row.pack(fill="x", pady=(pady_top, 2))
+    tk.Label(row, text=label_text, bg="#181a1f", fg="#abb2bf", anchor="w").pack(side="left", fill="x", expand=True)
+    ctrl = tk.Frame(row, bg="#181a1f")
+    ctrl.pack(side="right")
+    fmt = lambda v: f"{int(round(v))}" if is_int else f"{v:.2f}".rstrip("0").rstrip(".") if step_v < 0.1 else f"{v:.1f}"
+    lbl_val = tk.Label(ctrl, text=fmt(var.get()), bg="#21252b", fg="#e5c07b", width=6, anchor="center", padx=4, pady=1)
+    def adjust(delta):
+        cur = float(var.get())
+        nxt = max(min_v, min(max_v, cur + delta))
+        if is_int:
+            nxt = int(round(nxt))
+            var.set(nxt)
+        else:
+            nxt = round(nxt, 2)
+            var.set(nxt)
+        lbl_val.configure(text=fmt(nxt))
+        on_change()
+    tk.Button(ctrl, text=" - ", bg="#282c34", fg="white", activebackground="#3e4451", activeforeground="white", relief="flat", padx=6, pady=0, command=lambda: adjust(-step_v)).pack(side="left")
+    lbl_val.pack(side="left", padx=3)
+    tk.Button(ctrl, text=" + ", bg="#282c34", fg="white", activebackground="#3e4451", activeforeground="white", relief="flat", padx=6, pady=0, command=lambda: adjust(step_v)).pack(side="left")
+    return row
+
+settings_box = tk.LabelFrame(left_col, text=" НАСТРОЙКИ ", bg="#181a1f", fg="#98c379", font=("sans-serif", 9, "bold"), padx=8, pady=6)
+settings_box.pack(fill="x", pady=(2, 0))
+
+gain_var, btns_var = tk.DoubleVar(value=cfg["gain"]), tk.BooleanVar(value=cfg["show_buttons"])
+make_stepper(settings_box, "Чувствительность звука (Gain):", gain_var, 0.4, 3.0, 0.1, is_int=False, pady_top=1)
+
 scale_var = tk.DoubleVar(value=float(cfg.get("ui_scale", 1.0)))
-scale_frame = tk.Frame(top_bar, bg="#181a1f")
-scale_frame.pack(side="right", padx=(8, 4))
-lbl_sc = tk.Label(scale_frame, text="", bg="#181a1f", fg="#abb2bf")
+scale_row = tk.Frame(settings_box, bg="#181a1f")
+scale_row.pack(fill="x", pady=(2, 2))
+tk.Label(scale_row, text="Масштаб интерфейса:", bg="#181a1f", fg="#abb2bf", anchor="w").pack(side="left", fill="x", expand=True)
+scale_ctrl = tk.Frame(scale_row, bg="#181a1f")
+scale_ctrl.pack(side="right")
+lbl_sc = tk.Label(scale_ctrl, text="", bg="#21252b", fg="#e5c07b", width=6, anchor="center", padx=4, pady=1)
 
 def apply_ui_scale(delta=0.0):
     sc = round(max(0.6, min(1.8, float(scale_var.get()) + delta)), 1)
     scale_var.set(sc)
     cfg["ui_scale"] = sc
     save_cfg(cfg)
-    lbl_sc.configure(text=f" {int(sc * 100)}% ")
+    lbl_sc.configure(text=f"{int(sc * 100)}%")
     try:
         root.tk.call("tk", "scaling", sc * 1.2)
         base_sz = max(7, int(round(10 * sc)))
@@ -191,71 +224,79 @@ def apply_ui_scale(delta=0.0):
     except Exception:
         pass
 
-tk.Button(scale_frame, text=" A- ", bg="#282c34", fg="white", relief="flat", command=lambda: apply_ui_scale(-0.1)).pack(side="left")
-lbl_sc.pack(side="left")
-tk.Button(scale_frame, text=" A+ ", bg="#282c34", fg="white", relief="flat", command=lambda: apply_ui_scale(0.1)).pack(side="left")
+tk.Button(scale_ctrl, text=" A- ", bg="#282c34", fg="white", activebackground="#3e4451", relief="flat", padx=5, pady=0, command=lambda: apply_ui_scale(-0.1)).pack(side="left")
+lbl_sc.pack(side="left", padx=3)
+tk.Button(scale_ctrl, text=" A+ ", bg="#282c34", fg="white", activebackground="#3e4451", relief="flat", padx=5, pady=0, command=lambda: apply_ui_scale(0.1)).pack(side="left")
 apply_ui_scale(0.0)
-main_cols = tk.Frame(root, bg="#181a1f")
-main_cols.pack(fill="both", expand=True, padx=12, pady=4)
-left_col = tk.Frame(main_cols, bg="#181a1f")
-left_col.pack(side="left", fill="both", expand=True, padx=(0, 6))
-right_col = tk.Frame(main_cols, bg="#181a1f")
-right_col.pack(side="right", fill="both", expand=True, padx=(6, 0))
 
-mode_frame = tk.LabelFrame(left_col, text=" РЕЖИМ ВИЗУАЛИЗАЦИИ ", bg="#181a1f", fg="#61afef", padx=8, pady=6)
-mode_frame.pack(fill="x", pady=(0, 8))
-mode_var = tk.StringVar(value=cfg["mode"])
+chk_row = tk.Frame(settings_box, bg="#181a1f")
+chk_row.pack(fill="x", pady=(3, 4))
+tk.Checkbutton(chk_row, text="3 медиа-кнопки справа (⏮ ⏯ ⏭)", variable=btns_var, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", command=on_change).pack(side="left")
 
-def on_change(*_):
-    cfg.update({
-        "mode": mode_var.get(), "use_noctalia": noctalia_var.get(), "custom_fill": custom_fill_var.get(),
-        "bottom_dim": dim_var.get(), "saturation": sat_var.get(), "gain": gain_var.get(),
-        "bar_gap": int(gap_var.get()), "show_buttons": btns_var.get(), "show_peaks": peaks_var.get(),
-        "line_thickness": int(thick_var.get()), "wave_smooth": int(smooth_var.get()),
-        "peak_fall": fall_var.get(), "segments_count": int(segs_var.get()),
-        "fl_timer_mode": fl_timer_var.get(), "fl_sharpness": fl_sharp_var.get(),
-        "fl_timer_w": int(fl_tw_var.get()), "fl_meter_w": int(fl_mw_var.get()),
-        "matrix_speed": mat_spd_var.get(), "reflect_size": ref_size_var.get(), "reflect_dim": ref_dim_var.get(), "old_display_on": old_disp_on_var.get(), "old_display": old_disp_var.get(), "old_display_tint": old_tint_var.get(), "oel_theme": oel_cmode_var.get(), "oel_scene": oel_scene_var.get(), "oel_color_mode": oel_cmode_var.get(), "oel_custom_color": oel_ccolor_var.get(), "oel_speed": oel_spd_var.get(), "oel_bass": oel_bass_var.get(), "oel_pixel": int(oel_px_var.get()), "oel_grid": oel_grid_var.get(), "oel_ticker_mode": oel_tmode_var.get(), "oel_ticker_speed": oel_tspd_var.get(),
-    })
+def _toggle_eco_fps():
+    cur = int(cfg.get("target_fps", 60))
+    nxt = 30 if cur > 30 else 60
+    cfg["target_fps"] = nxt
     save_cfg(cfg)
-    refresh_dynamic_panels()
+    _refresh_fix_btns()
 
-for m_key, m_label in MODES:
-    tk.Radiobutton(mode_frame, text=m_label, variable=mode_var, value=m_key, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", anchor="w", command=on_change).pack(fill="x", pady=1)
+btn_fps = tk.Button(chk_row, text="60 FPS", bg="#252830", fg="#55ccff", font=("sans-serif", 8, "bold"), relief="flat", padx=8, pady=2, command=_toggle_eco_fps)
+btn_fps.pack(side="right")
 
-def make_stepper(parent, label_text, var, min_v, max_v, step_v, is_int=False, pady_top=4):
-    row = tk.Frame(parent, bg="#181a1f")
-    row.pack(fill="x", pady=(pady_top, 2))
-    tk.Label(row, text=label_text, bg="#181a1f", fg="#abb2bf", anchor="w").pack(side="left", fill="x", expand=True)
+def _sys_cmd(cmd):
+    subprocess.run(["pkexec", "sh", "-c", cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    _refresh_fix_btns()
 
-    ctrl = tk.Frame(row, bg="#181a1f")
-    ctrl.pack(side="right")
+grid_fix = tk.Frame(settings_box, bg="#181a1f")
+grid_fix.pack(fill="x", pady=(2, 4))
+grid_fix.columnconfigure(0, weight=1, uniform="fcol")
+grid_fix.columnconfigure(1, weight=1, uniform="fcol")
 
-    fmt = lambda v: f"{int(round(v))}" if is_int else f"{v:.2f}".rstrip("0").rstrip(".") if step_v < 0.1 else f"{v:.1f}"
-    lbl_val = tk.Label(ctrl, text=fmt(var.get()), bg="#21252b", fg="#e5c07b", width=6, anchor="center", padx=4, pady=2)
+btn_auto = tk.Button(grid_fix, text="Автозагрузка: ...", bg="#252830", fg="#e0e0e0", font=("sans-serif", 8), relief="flat", padx=6, pady=4,
+                     command=lambda: _sys_cmd("systemctl is-enabled -q tb-visualizer.service && systemctl disable tb-visualizer.service || systemctl enable tb-visualizer.service"))
+btn_auto.grid(row=0, column=0, sticky="ew", padx=(0, 3), pady=2)
 
-    def adjust(delta):
-        cur = float(var.get())
-        nxt = max(min_v, min(max_v, cur + delta))
-        if is_int:
-            nxt = int(round(nxt))
-            var.set(nxt)
-        else:
-            nxt = round(nxt, 2)
-            var.set(nxt)
-        lbl_val.configure(text=fmt(nxt))
-        on_change()
+btn_sleep = tk.Button(grid_fix, text="Фикс сна T1/T2: ...", bg="#252830", fg="#e0e0e0", font=("sans-serif", 8), relief="flat", padx=6, pady=4,
+                      command=lambda: _sys_cmd('if [ -f /usr/lib/systemd/system-sleep/tb-visualizer-resume ]; then rm -f /usr/lib/systemd/system-sleep/tb-visualizer-resume; else printf "#!/bin/sh\n[ \"$1\" = \"post\" ] && sleep 6 && systemctl restart tb-visualizer.service\n" > /usr/lib/systemd/system-sleep/tb-visualizer-resume && chmod +x /usr/lib/systemd/system-sleep/tb-visualizer-resume; fi'))
+btn_sleep.grid(row=0, column=1, sticky="ew", padx=(3, 0), pady=2)
 
-    tk.Button(ctrl, text=" - ", bg="#282c34", fg="white", activebackground="#3e4451", activeforeground="white", relief="flat", padx=6, pady=1, command=lambda: adjust(-step_v)).pack(side="left")
-    lbl_val.pack(side="left", padx=3)
-    tk.Button(ctrl, text=" + ", bg="#282c34", fg="white", activebackground="#3e4451", activeforeground="white", relief="flat", padx=6, pady=1, command=lambda: adjust(step_v)).pack(side="left")
-    return row
+btn_wd = tk.Button(grid_fix, text="Watchdog сбоев: ...", bg="#252830", fg="#e0e0e0", font=("sans-serif", 8), relief="flat", padx=6, pady=4,
+                   command=lambda: _sys_cmd("if [ -f /etc/systemd/system/tb-visualizer.service.d/restart.conf ]; then rm -f /etc/systemd/system/tb-visualizer.service.d/restart.conf; else mkdir -p /etc/systemd/system/tb-visualizer.service.d && printf '[Service]\nRestart=always\nRestartSec=2\n' > /etc/systemd/system/tb-visualizer.service.d/restart.conf; fi; systemctl daemon-reload"))
+btn_wd.grid(row=1, column=0, sticky="ew", padx=(0, 3), pady=2)
 
-common_frame = tk.LabelFrame(left_col, text=" ОБЩИЕ НАСТРОЙКИ И КНОПКИ ", bg="#181a1f", fg="#98c379", padx=8, pady=6)
-common_frame.pack(fill="x")
-gain_var, btns_var = tk.DoubleVar(value=cfg["gain"]), tk.BooleanVar(value=cfg["show_buttons"])
-make_stepper(common_frame, "Чувствительность звука (Gain):", gain_var, 0.4, 3.0, 0.1, is_int=False, pady_top=2)
-tk.Checkbutton(common_frame, text="3 медиа-кнопки справа (⏮ ⏯ ⏭)", variable=btns_var, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(anchor="w", pady=(6, 0))
+btn_unfreeze = tk.Button(grid_fix, text="🔄 Сброс / Разморозить", bg="#2a2d36", fg="#ffcc55", font=("sans-serif", 8), relief="flat", padx=6, pady=4,
+                         command=lambda: _sys_cmd("systemctl restart tb-visualizer.service"))
+btn_unfreeze.grid(row=1, column=1, sticky="ew", padx=(3, 0), pady=2)
+
+srv_row = tk.Frame(settings_box, bg="#181a1f")
+srv_row.pack(fill="x", pady=(3, 0))
+srv_row.columnconfigure(0, weight=1, uniform="scol")
+srv_row.columnconfigure(1, weight=1, uniform="scol")
+
+def _toggle_srv_and_refresh():
+    toggle_service()
+    _refresh_fix_btns()
+
+def _restart_srv_and_refresh():
+    restart_service()
+    _refresh_fix_btns()
+
+tk.Button(srv_row, text="⏹ Остановить / Запустить", bg="#a93226", fg="white", activebackground="#c0392b", font=("sans-serif", 8, "bold"), relief="flat", pady=5, command=_toggle_srv_and_refresh).grid(row=0, column=0, sticky="ew", padx=(0, 3))
+tk.Button(srv_row, text="🔄 Перезапустить визуализатор", bg="#2471a3", fg="white", activebackground="#2980b9", font=("sans-serif", 8, "bold"), relief="flat", pady=5, command=_restart_srv_and_refresh).grid(row=0, column=1, sticky="ew", padx=(3, 0))
+
+def _refresh_fix_btns():
+    en = subprocess.run(["systemctl", "is-enabled", "-q", "tb-visualizer.service"]).returncode == 0
+    act = subprocess.run(["systemctl", "is-active", "-q", "tb-visualizer.service"]).returncode == 0
+    sl = os.path.exists("/usr/lib/systemd/system-sleep/tb-visualizer-resume")
+    wd = os.path.exists("/etc/systemd/system/tb-visualizer.service.d/restart.conf")
+    fps_v = int(cfg.get("target_fps", 60))
+    btn_auto.config(text=f"Автозагрузка: {'ВКЛ' if en else 'ВЫКЛ'}", fg="#55ff88" if en else "#ff6666")
+    btn_sleep.config(text=f"Фикс сна T1/T2: {'ВКЛ' if sl else 'ВЫКЛ'}", fg="#55ff88" if sl else "#ff6666")
+    btn_wd.config(text=f"Watchdog сбоев: {'ВКЛ' if wd else 'ВЫКЛ'}", fg="#55ff88" if wd else "#ff6666")
+    btn_fps.config(text=f"⚡ {'Эконом (30 FPS)' if fps_v <= 30 else 'Макс. (60 FPS)'}", fg="#ffdd55" if fps_v <= 30 else "#55ccff")
+    lbl_srv_status.config(text="● Служба активна" if act else "● Служба остановлена", fg="#55ff88" if act else "#ff6666")
+
+_refresh_fix_btns()
 
 dyn_container = tk.LabelFrame(right_col, text=" ПАРАМЕТРЫ ВЫБРАННОГО РЕЖИМА ", bg="#181a1f", fg="#e5c07b", padx=10, pady=8)
 dyn_container.pack(fill="both", expand=True)
@@ -538,4 +579,5 @@ def update_live_preview():
     root.after(45, update_live_preview)
 
 root.after(100, update_live_preview)
+
 root.mainloop()

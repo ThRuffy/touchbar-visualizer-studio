@@ -89,17 +89,40 @@ def write_cava_conf(gain=1.2):
         f.write(f"[general]\nframerate = 28\nbars = {BARS}\nsensitivity = {int(gain * 100)}\n[input]\nmethod = pipewire\nsource = auto\n[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = binary\nbit_format = 8bit\n")
 
 def draw_media_buttons(fb, vis_H, style_fl=False):
+    is_300zx = (getattr(draw_media_buttons, "cur_mode", "") == "oel_300zx")
     zone_start = vis_H + 4
     zone_w = H - zone_start - 4
     if zone_w < 60:
         return
+    if is_300zx:
+        # Изумрудный VFD-фон автомагнитолы Nissan 80-х, микросетка и двойная неоновая рамка
+        fb[vis_H:H, :] = rgb_to_u32(2, 18, 7)
+        fb[vis_H:H:3, 2:W-2:3] = rgb_to_u32(6, 40, 16)
+        fb[vis_H:H, 0] = rgb_to_u32(18, 220, 92)
+        fb[vis_H:H, W - 1] = rgb_to_u32(18, 220, 92)
+        fb[vis_H, :] = rgb_to_u32(35, 255, 120)
+        fb[vis_H + 1, :] = rgb_to_u32(8, 90, 36)
+        fb[H - 1, :] = rgb_to_u32(18, 220, 92)
     gap = 4
     single_w = (zone_w - gap * 2) // 3
-    fg = 0xE6E9ED
+    fg = rgb_to_u32(65, 255, 135) if is_300zx else 0xE6E9ED
     for b_idx in range(3):
         by0 = zone_start + b_idx * (single_w + gap)
         bw = single_w if b_idx < 2 else (H - 4 - by0)
-        if style_fl:
+        if is_300zx:
+            # Клавиша магнитолы Nissan Z31: тёмный VFD-фон, двойная рамка и декоративные риски
+            fb[by0:by0 + bw, 4:W - 4] = rgb_to_u32(3, 26, 10)
+            fb[by0:by0 + bw:2, 5:W - 5:2] = rgb_to_u32(6, 46, 18)
+            c_brd = rgb_to_u32(20, 235, 98)
+            c_in = rgb_to_u32(8, 105, 42)
+            fb[by0:by0 + bw, 3] = fb[by0:by0 + bw, W - 4] = c_brd
+            fb[by0, 3:W - 3] = fb[by0 + bw - 1, 3:W - 3] = c_brd
+            fb[by0 + 2:by0 + bw - 2, 5] = fb[by0 + 2:by0 + bw - 2, W - 6] = c_in
+            fb[by0 + 2, 5:W - 5] = fb[by0 + bw - 3, 5:W - 5] = c_in
+            # Декоративные VFD-индикаторы над и под иконкой кнопки
+            fb[by0 + 5:by0 + 8, W - 9:W - 7] = rgb_to_u32(255, 165, 25) if b_idx == 1 else rgb_to_u32(15, 175, 70)
+            fb[by0 + bw - 8:by0 + bw - 5, 7:10] = rgb_to_u32(15, 175, 70)
+        elif style_fl:
             fb[by0:by0 + bw, 4:W - 4] = 0x1A1F23
             fb[by0:by0 + bw, 3] = 0x4A5158
             fb[by0:by0 + bw, W - 4] = 0x4A5158
@@ -117,8 +140,8 @@ def draw_media_buttons(fb, vis_H, style_fl=False):
             fb[cy + 9:cy + 12, cx - 8:cx + 9] = fg
         elif b_idx == 2:
             for k in range(11):
-                fb[cy - 5 + k, cx - (10 - k) // 2:cx + (10 - k) // 2 + 1] = fg
-            fb[cy + 8:cy + 11, cx - 8:cx + 9] = fg
+                fb[cy - 10 + k, cx - (10 - k) // 2:cx + (10 - k) // 2 + 1] = fg
+            fb[cy + 3:cy + 6, cx - 8:cx + 9] = fg
 
 def start_touch_listener(sudo_user, sudo_uid):
     import threading
@@ -331,6 +354,7 @@ def run_visualizer():
     def cleanup(*_):
         proc.terminate()
         fb.fill(0)
+        draw_media_buttons.cur_mode = mode_name
         try: fcntl.ioctl(fd, 0xC01864B1, bytearray(dirty))
         except Exception: pass
         os.close(fd)
@@ -690,6 +714,104 @@ def run_visualizer():
 
         if show_btns:
             draw_media_buttons(fb, vis_H, style_fl=(mode_name == "fl_studio"))
+            if mode_name == "oel_hotline" and vis_H < H: # HM_NEON_BTNS
+                zs = vis_H + 4
+                zw = H - zs - 4
+                if zw >= 60:
+                    fb[vis_H:H, :] = rgb_to_u32(28, 4, 34)
+                    fb[vis_H:H:3, 2:W-2:3] = rgb_to_u32(55, 10, 62)
+                    fb[vis_H:H, 0] = fb[vis_H:H, W - 1] = rgb_to_u32(255, 45, 165)
+                    fb[vis_H, :] = rgb_to_u32(20, 240, 230)
+                    fb[H - 1, :] = rgb_to_u32(255, 45, 165)
+                    sw = (zw - 8) // 3
+                    fg_h = rgb_to_u32(40, 250, 240)
+                    cb_h = rgb_to_u32(255, 45, 165)
+                    ci_h = rgb_to_u32(20, 225, 215)
+                    for bi in range(3):
+                        by0 = zs + bi * (sw + 4)
+                        bw = sw if bi < 2 else (H - 4 - by0)
+                        fb[by0:by0 + bw, 4:W - 4] = rgb_to_u32(38, 6, 44)
+                        fb[by0:by0 + bw, 3] = fb[by0:by0 + bw, W - 4] = cb_h
+                        fb[by0, 3:W - 3] = fb[by0 + bw - 1, 3:W - 3] = cb_h
+                        fb[by0 + 2:by0 + bw - 2, 5] = fb[by0 + 2:by0 + bw - 2, W - 6] = ci_h
+                        fb[by0 + 2, 5:W - 5] = fb[by0 + bw - 3, 5:W - 5] = ci_h
+                        cy, cx = by0 + bw // 2, W // 2
+                        if bi == 0:
+                            fb[cy - 11:cy - 8, cx - 8:cx + 9] = fg_h
+                            for k in range(11): fb[cy - 6 + k, cx - k // 2:cx + k // 2 + 1] = fg_h
+                        elif bi == 1:
+                            for k in range(11): fb[cy - 10 + k, cx - (10 - k) // 2:cx + (10 - k) // 2 + 1] = fg_h
+                            fb[cy + 4:cy + 7, cx - 8:cx + 9] = fg_h
+                            fb[cy + 9:cy + 12, cx - 8:cx + 9] = fg_h
+                        elif bi == 2:
+                            for k in range(11): fb[cy - 10 + k, cx - (10 - k) // 2:cx + (10 - k) // 2 + 1] = fg_h
+                            fb[cy + 3:cy + 6, cx - 8:cx + 9] = fg_h
+            elif mode_name == "oel_cassette" and vis_H < H: # CAS_DECK_BTNS
+                zs = vis_H + 4
+                zw = H - zs - 4
+                if zw >= 60:
+                    fb[vis_H:H, :] = rgb_to_u32(28, 30, 36)
+                    fb[vis_H:H, 0] = fb[vis_H:H, W - 1] = rgb_to_u32(85, 92, 108)
+                    fb[vis_H, :] = rgb_to_u32(95, 102, 120)
+                    fb[H - 1, :] = rgb_to_u32(75, 82, 96)
+                    sw = (zw - 8) // 3
+                    fg_c = rgb_to_u32(225, 232, 240)
+                    for bi in range(3):
+                        by0 = zs + bi * (sw + 4)
+                        bw = sw if bi < 2 else (H - 4 - by0)
+                        fb[by0:by0 + bw, 4:W - 4] = rgb_to_u32(42, 46, 54)
+                        fb[by0:by0 + bw, W - 5] = rgb_to_u32(115, 124, 142)
+                        fb[by0, 4:W - 4] = rgb_to_u32(105, 114, 130)
+                        fb[by0:by0 + bw, 4] = rgb_to_u32(18, 20, 24)
+                        fb[by0 + bw - 1, 4:W - 4] = rgb_to_u32(18, 20, 24)
+                        # Янтарный/зелёный светодиод над клавишами деки
+                        led_c = rgb_to_u32(255, 200, 45) if bi == 1 else rgb_to_u32(255, 130, 20)
+                        fb[by0 + 5:by0 + 8, W - 10:W - 7] = led_c
+                        cy, cx = by0 + bw // 2, W // 2 - 2
+                        if bi == 0:
+                            fb[cy - 11:cy - 8, cx - 8:cx + 9] = fg_c
+                            for k in range(11): fb[cy - 6 + k, cx - k // 2:cx + k // 2 + 1] = fg_c
+                        elif bi == 1:
+                            for k in range(11): fb[cy - 10 + k, cx - (10 - k) // 2:cx + (10 - k) // 2 + 1] = fg_c
+                            fb[cy + 4:cy + 7, cx - 8:cx + 9] = fg_c
+                            fb[cy + 9:cy + 12, cx - 8:cx + 9] = fg_c
+                        elif bi == 2:
+                            for k in range(11): fb[cy - 10 + k, cx - (10 - k) // 2:cx + (10 - k) // 2 + 1] = fg_c
+                            fb[cy + 3:cy + 6, cx - 8:cx + 9] = fg_c
+            elif mode_name == "oel_300zx" and vis_H < H: # VFD_300ZX_BTNS
+                zs = vis_H + 4
+                zw = H - zs - 4
+                if zw >= 60:
+                    fb[vis_H:H, :] = rgb_to_u32(2, 18, 7)
+                    fb[vis_H:H:3, 2:W-2:3] = rgb_to_u32(6, 42, 17)
+                    fb[vis_H:H, 0] = fb[vis_H:H, W - 1] = rgb_to_u32(18, 220, 92)
+                    fb[vis_H, :] = rgb_to_u32(35, 255, 120)
+                    fb[H - 1, :] = rgb_to_u32(18, 220, 92)
+                    sw = (zw - 8) // 3
+                    fg_v = rgb_to_u32(75, 255, 145)
+                    cb_v = rgb_to_u32(20, 235, 98)
+                    ci_v = rgb_to_u32(8, 105, 42)
+                    for bi in range(3):
+                        by0 = zs + bi * (sw + 4)
+                        bw = sw if bi < 2 else (H - 4 - by0)
+                        fb[by0:by0 + bw, 4:W - 4] = rgb_to_u32(3, 26, 10)
+                        fb[by0:by0 + bw:2, 5:W - 5:2] = rgb_to_u32(7, 48, 19)
+                        fb[by0:by0 + bw, 3] = fb[by0:by0 + bw, W - 4] = cb_v
+                        fb[by0, 3:W - 3] = fb[by0 + bw - 1, 3:W - 3] = cb_v
+                        fb[by0 + 2:by0 + bw - 2, 5] = fb[by0 + 2:by0 + bw - 2, W - 6] = ci_v
+                        fb[by0 + 2, 5:W - 5] = fb[by0 + bw - 3, 5:W - 5] = ci_v
+                        fb[by0 + 5:by0 + 8, W - 9:W - 7] = rgb_to_u32(255, 165, 25) if bi == 1 else rgb_to_u32(15, 175, 70)
+                        cy, cx = by0 + bw // 2, W // 2
+                        if bi == 0:
+                            fb[cy - 11:cy - 8, cx - 8:cx + 9] = fg_v
+                            for k in range(11): fb[cy - 6 + k, cx - k // 2:cx + k // 2 + 1] = fg_v
+                        elif bi == 1:
+                            for k in range(11): fb[cy - 10 + k, cx - (10 - k) // 2:cx + (10 - k) // 2 + 1] = fg_v
+                            fb[cy + 4:cy + 7, cx - 8:cx + 9] = fg_v
+                            fb[cy + 9:cy + 12, cx - 8:cx + 9] = fg_v
+                        elif bi == 2:
+                            for k in range(11): fb[cy - 10 + k, cx - (10 - k) // 2:cx + (10 - k) // 2 + 1] = fg_v
+                            fb[cy + 3:cy + 6, cx - 8:cx + 9] = fg_v
 
         try:
             with open("/dev/shm/tb_preview.tmp", "wb") as pf:
@@ -699,6 +821,8 @@ def run_visualizer():
             pass
 
         fcntl.ioctl(fd, 0xC01864B1, bytearray(dirty))
+        if int(cfg.get("target_fps", 60)) <= 30:
+            time.sleep(0.016)
 
 if __name__ == "__main__":
     try:

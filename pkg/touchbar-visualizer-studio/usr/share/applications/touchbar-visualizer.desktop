@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Touch Bar Visualizer Studio
+Comment=Настройка визуализатора и жестов Apple Touch Bar
+Exec=/usr/bin/tb
+Icon=multimedia-volume-control
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Settings;

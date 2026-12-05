@@ -1,0 +1,33 @@
+#!/bin/bash
+echo "=== Диагностика и восстановление Touch Bar Visualizer Studio ==="
+
+echo "[1/4] Проверка системных пакетов..."
+MISSING=""
+for pkg in python tk cava python-numpy python-evdev playerctl wireplumber; do
+    pacman -Qi "$pkg" &>/dev/null || MISSING="$MISSING $pkg"
+done
+if [ -n "$MISSING" ]; then
+    echo "Устанавливаем недостающие пакеты:$MISSING"
+    sudo pacman -S --needed --noconfirm $MISSING
+else
+    echo "Все пакеты на месте."
+fi
+
+echo "[2/4] Обновление кэша Python под текущую версию ($(python3 --version))..."
+sudo python3 -m compileall -q /usr/lib/touchbar-visualizer/
+
+echo "[3/4] Проверка драйвера экрана Touch Bar (appletbdrm)..."
+if ! grep -q "appletbdrm" /sys/class/drm/*/device/uevent 2>/dev/null; then
+    echo "Перезагружаем модуль appletbdrm..."
+    sudo modprobe -r appletbdrm 2>/dev/null
+    sudo modprobe appletbdrm 2>/dev/null
+    sleep 0.5
+fi
+
+echo "[4/4] Очистка временных буферов и перезапуск службы..."
+sudo rm -f /dev/shm/tb_error.log /dev/shm/tb_touch.log /dev/shm/tb_preview.bin
+sudo systemctl daemon-reload
+sudo systemctl enable --now tb-visualizer.service
+sudo systemctl restart tb-visualizer.service
+
+echo "=== Готово! Touch Bar Visualizer Studio восстановлен. ==="

@@ -32,7 +32,7 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
     bass, mid, high = float(np.mean(vals[:12])) / 255.0, float(np.mean(vals[12:36])) / 255.0, float(np.mean(vals[36:])) / 255.0
     spd, br = float(cfg.get("oel_speed", 1.0)), float(cfg.get("oel_bass", 1.0))
     st["phase"] += dt * spd * (1.0 + bass * br * 2.0); ph = st["phase"]
-    sc = "oel_hotline" if mode_name == "oel_hotline" else (cfg.get("oel_scene", "oel_dolphins") if mode_name == "oel_studio" else mode_name)
+    sc = mode_name if mode_name in ("oel_hotline", "oel_300zx", "oel_cassette") else (cfg.get("oel_scene", "oel_dolphins") if mode_name == "oel_studio" else mode_name)
     if sc == "oel_demo":
         all_ids = [k for k in OEL_ORIG_RGB if k != "oel_demo"]
         if now_m - st["demo_t"] > 10.0: st["demo_t"] = now_m; st["demo_idx"] = (st["demo_idx"] + 1) % len(all_ids)
@@ -43,9 +43,525 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
     px_sz = max(2, min(5, int(cfg.get("oel_pixel", 3))))
     gh, gw = W // px_sz, max(20, vis_H // px_sz)
     grid = np.zeros((gw, gh), dtype=np.float32)
+    if sc == "oel_cassette":
+        import time as _tm, os as _os, pwd as _pwd, subprocess as _sp
+        rgb = np.zeros((gw, gh, 3), dtype=np.float32)
+        c_metal = np.array([0.12, 0.13, 0.15], dtype=np.float32)
+        c_panel = np.array([0.08, 0.09, 0.11], dtype=np.float32)
+        c_dark = np.array([0.02, 0.02, 0.025], dtype=np.float32)
+        c_shell = np.array([0.15, 0.16, 0.19], dtype=np.float32)
+        c_edge = np.array([0.42, 0.45, 0.52], dtype=np.float32)
+        amb_hi = np.array([1.0, 0.80, 0.20], dtype=np.float32)
+        amb_main = np.array([1.0, 0.54, 0.08], dtype=np.float32)
+        amb_dim = np.array([0.24, 0.11, 0.02], dtype=np.float32)
+        amb_bg = np.array([0.09, 0.04, 0.008], dtype=np.float32)
+        tape_col = np.array([0.38, 0.18, 0.06], dtype=np.float32)
+
+        rgb[:, :] = c_metal
+        rgb[::2, 1:gh - 1:2] = c_metal * 1.12
+        rgb[:, 0] = c_edge; rgb[:, gh - 1] = c_edge
+        rgb[0, :] = c_edge; rgb[gw - 1, :] = c_edge
+
+        dt_c = min(0.1, max(0.0, now_m - st.get("cas_last_t", now_m)))
+        st["cas_last_t"] = now_m
+        energy_c = float(np.mean(vals)) / 255.0
+        is_play = energy_c > 0.02
+        spd_c = (1.8 + (bass * 2.4 + mid * 1.5) * br) if is_play else 0.0
+        st["cas_ang"] = st.get("cas_ang", 0.0) + dt_c * spd_c * float(cfg.get("oel_speed", 1.0))
+        if is_play:
+            st["cas_sec"] = st.get("cas_sec", 0.0) + dt_c
+        ang_r = st["cas_ang"]
+
+        # Компактный левый экран (26%), кассета по центру (26%..56%), справа визуализатор и декор (56%..100%)
+        s_left_end = int(gw * 0.26)
+        s_right_start = int(gw * 0.56)
+        for sep in (s_left_end, s_right_start):
+            rgb[sep, 1:gh - 1] = c_edge
+            rgb[sep + 1, 1:gh - 1] = c_dark
+
+        # 2. Компактный левый оранжевый экран с реальным названием трека и таймером
+        lx0, lx1 = 4, s_left_end - 3
+        ly0, ly1 = 3, gh - 3
+        if lx1 - lx0 > 35 and ly1 - ly0 > 12:
+            rgb[lx0:lx1, ly0:ly1] = amb_bg
+            rgb[lx0:lx1:2, ly0:ly1:2] = amb_dim * 0.65
+            rgb[lx0:lx1, ly0] = rgb[lx0:lx1, ly1 - 1] = amb_main * 0.85
+            rgb[lx0, ly0:ly1] = rgb[lx1 - 1, ly0:ly1] = amb_main * 0.85
+
+            # Читаем метаданные и позицию трека от имени активного пользователя (UID >= 1000)
+            if now_m - st.get("cas_trk_poll", 0.0) > 1.2:
+                st["cas_trk_poll"] = now_m
+                found_t = ""
+                try:
+                    for p in _pwd.getpwall():
+                        if 1000 <= p.pw_uid < 60000 and _os.path.exists(f"/run/user/{p.pw_uid}/bus"):
+                            env_u = _os.environ.copy()
+                            env_u["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path=/run/user/{p.pw_uid}/bus"
+                            env_u["XDG_RUNTIME_DIR"] = f"/run/user/{p.pw_uid}"
+                            out_m = _sp.check_output(
+                                ["su", "-s", "/bin/sh", p.pw_name, "-c",
+                                 f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{p.pw_uid}/bus playerctl metadata --format '{{{{title}}}}|{{{{artist}}}}|{{{{position}}}}'"],
+                                stderr=_sp.DEVNULL, timeout=0.25
+                            ).decode("utf-8", "ignore").strip()
+                            if out_m and "|" in out_m:
+                                parts = out_m.split("|")
+                                title_s = parts[0].strip()
+                                artist_s = parts[1].strip() if len(parts) > 1 else ""
+                                pos_s = parts[2].strip() if len(parts) > 2 else ""
+                                if title_s:
+                                    found_t = f"{title_s} - {artist_s}" if artist_s else title_s
+                                if pos_s.isdigit():
+                                    st["cas_sec"] = int(pos_s) / 1_000_000.0
+                                break
+                except Exception:
+                    pass
+                if found_t:
+                    st["cas_trk_txt"] = found_t.upper()
+                elif "cas_trk_txt" not in st:
+                    st["cas_trk_txt"] = "STEREO TAPE DECK"
+
+            trk = st.get("cas_trk_txt", "STEREO TAPE DECK")
+
+            FONT3X5 = {
+                'A':(2,5,7,5,5),'B':(6,5,6,5,6),'C':(3,4,4,4,3),'D':(6,5,5,5,6),'E':(7,4,6,4,7),
+                'F':(7,4,6,4,4),'G':(3,4,5,5,3),'H':(5,5,7,5,5),'I':(7,2,2,2,7),'J':(1,1,1,5,2),
+                'K':(5,5,6,5,5),'L':(4,4,4,4,7),'M':(5,7,5,5,5),'N':(5,7,7,5,5),'O':(2,5,5,5,2),
+                'P':(6,5,6,4,4),'Q':(2,5,5,6,3),'R':(6,5,6,5,5),'S':(3,4,2,1,6),'T':(7,2,2,2,2),
+                'U':(5,5,5,5,7),'V':(5,5,5,5,2),'W':(5,5,5,7,5),'X':(5,5,2,5,5),'Y':(5,5,2,2,2),
+                'Z':(7,1,2,4,7),'0':(7,5,5,5,7),'1':(2,6,2,2,7),'2':(6,1,2,4,7),'3':(6,1,6,1,6),
+                '4':(5,5,7,1,1),'5':(7,4,6,1,6),'6':(3,4,6,5,2),'7':(7,1,2,4,4),'8':(7,5,7,5,7),
+                '9':(7,5,7,1,6),'-':(0,0,7,0,0),':':(0,2,0,2,0),'.':(0,0,0,0,2),'•':(0,2,7,2,0),
+                ' ':(0,0,0,0,0),'А':(2,5,7,5,5),'Б':(7,4,6,5,6),'В':(6,5,6,5,6),'Г':(7,4,4,4,4),
+                'Д':(3,5,5,7,5),'Е':(7,4,6,4,7),'Ж':(5,7,2,7,5),'З':(6,1,2,1,6),'И':(5,5,7,5,5),
+                'Й':(2,5,7,5,5),'К':(5,5,6,5,5),'Л':(3,5,5,5,5),'М':(5,7,5,5,5),'Н':(5,5,7,5,5),
+                'О':(2,5,5,5,2),'П':(7,5,5,5,5),'Р':(6,5,6,4,4),'С':(3,4,4,4,3),'Т':(7,2,2,2,2),
+                'У':(5,5,3,1,6),'Ф':(2,7,7,2,2),'Х':(5,5,2,5,5),'Ц':(5,5,5,7,1),'Ч':(5,5,7,1,1),
+                'Ш':(5,5,5,5,7),'Щ':(5,5,5,7,1),'Ы':(4,4,6,5,6),'Ь':(4,4,6,5,6),'Э':(6,1,3,1,6),
+                'Ю':(5,7,7,7,5),'Я':(3,5,3,5,5)
+            }
+            def draw_txt_line(y_st, x_top, y_lim, text_s, col):
+                cy_t = y_st
+                for ch in text_s:
+                    if cy_t + 3 > y_lim:
+                        break
+                    gl = FONT3X5.get(ch, FONT3X5[' '])
+                    for r_i, row_bits in enumerate(gl):
+                        px_r = x_top - r_i
+                        if ly0 < px_r < ly1:
+                            for c_i in range(3):
+                                if (row_bits >> (2 - c_i)) & 1:
+                                    rgb[cy_t + c_i, px_r] = col
+                    cy_t += 4
+
+            # 2 строки названия трека в левой части экранчика
+            txt_lim = lx1 - 26
+            max_chars = max(6, (txt_lim - (lx0 + 3)) // 4)
+            line1 = trk[:max_chars]
+            line2 = trk[max_chars:max_chars * 2]
+            draw_txt_line(lx0 + 3, ly1 - 4, txt_lim, line1, amb_hi)
+            if line2:
+                draw_txt_line(lx0 + 3, ly1 - 11, txt_lim, line2, amb_main)
+
+            # Таймер текущего трека 00:00 справа внутри оранжевого экранчика (без обрезки!)
+            sec_tot = int(st.get("cas_sec", 0))
+            t_str = f"{(sec_tot // 60) % 100:02d}:{sec_tot % 60:02d}"
+            draw_txt_line(lx1 - 22, ly1 - 4, lx1 - 2, t_str, amb_hi)
+            p_c = amb_hi if is_play else amb_dim
+            for k in range(5):
+                rgb[lx1 - 21 + k, ly0 + 4 + k // 2:ly0 + 8 - k // 2] = p_c
+            rgb[lx1 - 14:lx1 - 4, ly0 + 5:ly0 + 7] = amb_main if is_play else amb_dim
+
+        # 3. Центральный блок: компактная пропорциональная аудиокассета
+        cy0, cy1 = s_left_end + 4, s_right_start - 3
+        cx0, cx1 = 2, gh - 3
+        if cy1 - cy0 > 44 and cx1 - cx0 > 12:
+            rgb[cy0:cy1, cx0:cx1] = c_shell
+            rgb[cy0:cy1, cx0] = rgb[cy0:cy1, cx1 - 1] = c_edge
+            rgb[cy0, cx0:cx1] = rgb[cy1 - 1, cx0:cx1] = c_edge
+            for sy in (cy0 + 2, cy1 - 3):
+                for sx in (cx0 + 2, cx1 - 3):
+                    rgb[sy, sx] = c_edge
+            lbl_x0 = max(cx0 + 2, cx1 - 6)
+            rgb[cy0 + 4:cy1 - 4, lbl_x0:cx1 - 2] = amb_main
+            rgb[cy0 + 4:cy1 - 4, lbl_x0] = amb_hi
+
+            wy0 = cy0 + int((cy1 - cy0) * 0.15)
+            wy1 = cy1 - int((cy1 - cy0) * 0.15)
+            wx0 = cx0 + 4
+            wx1 = max(wx0 + 6, lbl_x0 - 2)
+            rgb[wy0:wy1, wx0:wx1] = c_dark
+            rgb[wy0:wy1, wx0] = rgb[wy0:wy1, wx1 - 1] = c_edge * 0.85
+            rgb[wy0, wx0:wx1] = rgb[wy1 - 1, wx0:wx1] = c_edge * 0.85
+
+            tape_x = cx0 + 2
+            rgb[cy0 + 5:cy1 - 5, tape_x] = tape_col
+            off_t = int(ang_r * 8.0)
+            for ty in range(cy0 + 5, cy1 - 5):
+                if (ty + off_t) % 5 == 0:
+                    rgb[ty, tape_x] = amb_main * 0.85
+            for ry_g in (cy0 + 5, cy1 - 6):
+                rgb[ry_g - 1:ry_g + 2, tape_x:tape_x + 2] = c_edge
+
+            reel_cx = (wx0 + wx1) // 2
+            reel_y1 = wy0 + int((wy1 - wy0) * 0.27)
+            reel_y2 = wy0 + int((wy1 - wy0) * 0.73)
+            prog = 0.5 + 0.35 * np.sin(st.get("cas_sec", 0.0) * 0.15)
+            max_r = max(5, (wx1 - wx0) // 2 - 1)
+            r_outer1 = min(max_r, int(max_r * (0.68 + 0.32 * prog)))
+            r_outer2 = min(max_r, int(max_r * (0.68 + 0.32 * (1.0 - prog))))
+            r_hub = max(3, max_r // 2)
+
+            for r_cy, r_out in ((reel_y1, r_outer1), (reel_y2, r_outer2)):
+                for dy in range(-r_out, r_out + 1):
+                    for dx in range(-r_out, r_out + 1):
+                        d2 = dy * dy + dx * dx
+                        if r_hub * r_hub < d2 <= r_out * r_out:
+                            py, px = r_cy + dy, reel_cx + dx
+                            if wy0 < py < wy1 and wx0 < px < wx1:
+                                ring = 1.2 if (int(np.sqrt(d2)) % 2 == 0) else 0.85
+                                rgb[py, px] = tape_col * ring
+                        elif d2 <= r_hub * r_hub:
+                            py, px = r_cy + dy, reel_cx + dx
+                            if wy0 < py < wy1 and wx0 < px < wx1:
+                                rgb[py, px] = amb_hi if d2 >= (r_hub - 1) ** 2 else c_dark
+                for ti in range(6):
+                    ta = ang_r + ti * (np.pi / 3.0)
+                    for rf in np.linspace(1.2, r_hub - 0.5, 4):
+                        ty = int(round(r_cy + np.cos(ta) * rf))
+                        tx = int(round(reel_cx + np.sin(ta) * rf))
+                        if wy0 < ty < wy1 and wx0 < tx < wx1:
+                            rgb[ty, tx] = [1.0, 0.92, 0.70]
+
+        # 4. Правый блок: оранжевый мини-визуализатор + декоративная панель деки с переключателями и решёткой
+        ry0, ry1 = s_right_start + 4, gw - 3
+        r_mid = ry0 + int((ry1 - ry0) * 0.48)
+        if r_mid - ry0 > 20 and gh > 12:
+            rgb[ry0:r_mid, 3:gh - 3] = amb_bg
+            rgb[ry0:r_mid, 3] = rgb[ry0:r_mid, gh - 4] = amb_main * 0.8
+            rgb[ry0, 3:gh - 3] = rgb[r_mid - 1, 3:gh - 3] = amb_main * 0.8
+            n_b = max(6, (r_mid - ry0 - 6) // 4)
+            for bi in range(n_b):
+                by = ry0 + 3 + bi * 4
+                b_idx = min(len(vals) - 1, int((bi / float(n_b)) * len(vals)))
+                bh_v = int((float(vals[b_idx]) / 255.0) * br * max(3, gh - 9))
+                for bx in range(4, 4 + bh_v, 2):
+                    if bx < gh - 4:
+                        rgb[by:by + 2, bx] = amb_hi if bx > gh - 8 else amb_main
+
+        dy0, dy1 = r_mid + 3, ry1
+        if dy1 - dy0 > 18 and gh > 12:
+            rgb[dy0:dy1, 3:gh - 3] = c_panel
+            rgb[dy0:dy1, 3] = rgb[dy0:dy1, gh - 4] = c_edge * 0.65
+            rgb[dy0, 3:gh - 3] = rgb[dy1 - 1, 3:gh - 3] = c_edge * 0.65
+            for vy in (dy0 + 2, dy1 - 3):
+                for vx in (5, gh - 6):
+                    rgb[vy, vx] = c_edge
+            # Декоративные кнопки BIAS / EQ / TYPE и вентиляционная решётка
+            btn_end = dy0 + (dy1 - dy0) // 2
+            for b_y in range(dy0 + 5, btn_end - 2, 7):
+                rgb[b_y:b_y + 4, 6:gh - 7] = c_shell
+                rgb[b_y + 1:b_y + 3, gh - 10:gh - 8] = amb_main
+            for gy_s in range(btn_end + 2, dy1 - 4, 4):
+                rgb[gy_s, 6:gh - 7] = c_dark
+                rgb[gy_s + 1, 6:gh - 7] = c_edge * 0.45
+
+        cmode = cfg.get("oel_color_mode", "orig")
+        if cmode != "orig":
+            lum = np.mean(rgb, axis=2, keepdims=True)
+            if cmode == "wallpaper": cr, cg, cb = r_m / 255.0, g_m / 255.0, b_m / 255.0
+            else:
+                hx = cfg.get("oel_custom_color", "#ff9a14").lstrip("#")
+                cr, cg, cb = int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0
+            rgb = lum * np.array([cr, cg, cb], dtype=np.float32)
+        u32 = ((np.clip(rgb[:, :, 0] * 255, 0, 255).astype(np.uint32) << 16) | (np.clip(rgb[:, :, 1] * 255, 0, 255).astype(np.uint32) << 8) | np.clip(rgb[:, :, 2] * 255, 0, 255).astype(np.uint32))
+        up = np.repeat(np.repeat(u32, px_sz, axis=0), px_sz, axis=1)
+        uh, uw = min(vis_H, up.shape[0]), min(W, up.shape[1])
+        fb[:uh, :uw] = up[:uh, :uw]
+        return
+
+    if sc == "oel_300zx":
+        import time as _tm
+        rgb = np.zeros((gw, gh, 3), dtype=np.float32)
+        vfd_g = np.array([0.08, 1.0, 0.42], dtype=np.float32)
+        vfd_hi = np.array([0.40, 1.0, 0.70], dtype=np.float32)
+        vfd_mid = np.array([0.04, 0.55, 0.22], dtype=np.float32)
+        vfd_dim = np.array([0.02, 0.22, 0.09], dtype=np.float32)
+        vfd_bg = np.array([0.01, 0.07, 0.03], dtype=np.float32)
+        vfd_amb = np.array([1.0, 0.65, 0.10], dtype=np.float32)
+        vfd_red = np.array([1.0, 0.22, 0.15], dtype=np.float32)
+
+        rgb[:, :] = vfd_bg
+        rgb[::2, 1:gh - 1:2] = vfd_bg * 1.8
+        rgb[:, 0] = vfd_g * 0.75; rgb[:, gh - 1] = vfd_g * 0.75
+        rgb[0, :] = vfd_g * 0.75; rgb[gw - 1, :] = vfd_g * 0.75
+
+        s1, s2, s3 = int(gw * 0.14), int(gw * 0.61), int(gw * 0.85)
+        for sep in (s1, s2, s3):
+            if 0 <= sep < gw:
+                rgb[sep, 1:gh - 1] = vfd_g * 0.9
+                if sep + 1 < gw: rgb[sep + 1, 1:gh - 1] = vfd_dim
+
+        w_col = max(3, (s1 - 6) // 3)
+        lvls = [
+            int(2 + (bass * 0.7 + mid * 0.3) * br * (gh - 5)),
+            int(2 + bass * br * (gh - 5)),
+            int(2 + (mid * 0.6 + high * 0.4) * br * (gh - 5))
+        ]
+        for ci in range(3):
+            cy0 = 3 + ci * (w_col + 1)
+            cy1 = min(s1 - 2, cy0 + w_col)
+            if cy1 > cy0:
+                for x in range(2, gh - 2, 2):
+                    if ci == 0:
+                        col = vfd_red if x <= 3 else (vfd_amb if x >= gh - 4 else vfd_g)
+                    elif ci == 1:
+                        col = vfd_red if x >= gh - 4 else (vfd_amb if x >= gh - 6 else vfd_g)
+                    else:
+                        col = vfd_red if x <= 3 else vfd_g
+                    rgb[cy0:cy1, x] = col if x <= lvls[ci] else vfd_dim
+
+        y_s, y_e = s1 + 3, s2 - 3
+        span_y = max(1, y_e - y_s)
+        spd_val = int(min(288, (bass * 0.68 + mid * 0.32) * br * 240))
+
+        DIGITS = {
+            0: (1,1,1,1,1,1,0), 1: (0,1,1,0,0,0,0), 2: (1,1,0,1,1,0,1), 3: (1,1,1,1,0,0,1),
+            4: (0,1,1,0,0,1,1), 5: (1,0,1,1,0,1,1), 6: (1,0,1,1,1,1,1), 7: (1,1,1,0,0,0,0),
+            8: (1,1,1,1,1,1,1), 9: (1,1,1,1,0,1,1)
+        }
+        def draw_7seg(y0, x0, d, col):
+            seg = DIGITS.get(d, DIGITS[0])
+            if seg[0] and x0 + 6 < gh: rgb[y0:y0+4, x0+6] = col
+            if seg[1] and y0 + 3 < gw: rgb[y0+3, x0+3:x0+7] = col
+            if seg[2] and y0 + 3 < gw: rgb[y0+3, x0:x0+4] = col
+            if seg[3]: rgb[y0:y0+4, x0] = col
+            if seg[4]: rgb[y0, x0:x0+4] = col
+            if seg[5]: rgb[y0, x0+3:x0+7] = col
+            if seg[6] and x0 + 3 < gh: rgb[y0:y0+4, x0+3] = col
+
+        if gh > 8 and y_s + 5 < y_e:
+            blink = (int(now_m * 3.5) % 2 == 0) and (bass * br > 0.38)
+            t_col = vfd_hi if blink else vfd_dim
+            rgb[y_s + 1, gh - 5] = t_col
+            rgb[y_s + 2, gh - 6:gh - 3] = t_col
+            rgb[y_s + 3, gh - 7:gh - 2] = t_col
+
+        sp_y0 = y_s + 6
+        sp_w = 24
+        if sp_y0 + sp_w < y_e and gh > 11:
+            rgb[sp_y0:sp_y0+sp_w, gh-10:gh-2] = vfd_bg * 0.3
+            rgb[sp_y0:sp_y0+sp_w, gh-10] = vfd_g * 0.85; rgb[sp_y0:sp_y0+sp_w, gh-2] = vfd_g * 0.85
+            rgb[sp_y0, gh-10:gh-1] = vfd_g * 0.85; rgb[sp_y0+sp_w-1, gh-10:gh-1] = vfd_g * 0.85
+            d1, d2, d3 = (spd_val // 100) % 10, (spd_val // 10) % 10, spd_val % 10
+            if d1 > 0: draw_7seg(sp_y0 + 2, gh - 9, d1, vfd_hi)
+            draw_7seg(sp_y0 + 8, gh - 9, d2, vfd_hi)
+            draw_7seg(sp_y0 + 14, gh - 9, d3, vfd_hi)
+            rgb[sp_y0 + 20:sp_y0 + 22, gh - 4] = vfd_amb
+
+        bx0 = sp_y0 + sp_w + 3
+        if bx0 + 32 < y_e and gh > 10:
+            for gi in range(6):
+                gy = bx0 + gi * 4
+                is_active = (gi == 3) or (gi == 4 and bass * br > 0.65)
+                rgb[gy:gy+3, gh-5:gh-3] = vfd_hi if is_active else vfd_dim
+            t_len = int(min(22, (bass * 0.5 + high * 0.5) * br * 22))
+            rgb[bx0:bx0+22, gh-8:gh-6] = vfd_dim
+            if t_len > 0:
+                rgb[bx0:bx0+t_len, gh-8:gh-6] = vfd_amb if t_len > 15 else vfd_g
+
+        if gh > 8 and y_e - 5 > bx0:
+            blink_r = (int(now_m * 3.5) % 2 == 1) and (high * br > 0.35)
+            tr_col = vfd_hi if blink_r else vfd_dim
+            rgb[y_e - 2, gh - 5] = tr_col
+            rgb[y_e - 3, gh - 6:gh - 3] = tr_col
+            rgb[y_e - 4, gh - 7:gh - 2] = tr_col
+
+        rgb[y_s:y_e, 2] = vfd_g * 0.85
+        for i in range(span_y):
+            frac = i / float(span_y)
+            b_idx = min(len(vals) - 1, int(frac * len(vals)))
+            v_norm = float(vals[b_idx]) / 255.0
+            curve_h = int((frac ** 1.30) * (gh - 5) * (0.28 + 0.88 * v_norm))
+            yy = y_s + i
+            if i % 8 == 0 and i > 0:
+                rgb[yy, 1:4] = vfd_hi
+            if i % 2 == 0:
+                top_x = min(gh - 2, 3 + curve_h)
+                rgb[yy, 3:top_x] = vfd_g
+                if top_x > 4:
+                    rgb[yy, top_x - 1] = vfd_hi
+                if curve_h > int((gh - 5) * 0.72):
+                    rgb[yy, max(3, top_x - 2):top_x] = vfd_amb
+                if curve_h > int((gh - 5) * 0.88):
+                    rgb[yy, top_x - 1] = vfd_red
+
+        d_s, d_e = s2 + 2, s3 - 2
+        if d_e - d_s > 20 and gh > 10:
+            cy_m, cx_m = (d_s + d_e) * 0.5, gh * 0.45
+            for gy_p in range(d_s + 4, d_e - 3, 8):
+                rgb[gy_p, 2] = vfd_dim
+            verts = np.array([
+                [-1.06, -0.40, -0.38], [-1.06, -0.40,  0.38],
+                [-1.08, -0.18, -0.46], [-1.08, -0.18,  0.46],
+                [-0.98, -0.02, -0.48], [-0.98, -0.02,  0.48],
+                [-0.65,  0.06, -0.51], [-0.65,  0.06,  0.51],
+                [-0.34,  0.14, -0.52], [-0.34,  0.14,  0.52],
+                [-0.06,  0.64, -0.40], [-0.06,  0.64,  0.40],
+                [ 0.44,  0.62, -0.40], [ 0.44,  0.62,  0.40],
+                [ 0.78,  0.26, -0.49], [ 0.78,  0.26,  0.49],
+                [ 0.98,  0.18, -0.48], [ 0.98,  0.18,  0.48],
+                [ 1.04, -0.16, -0.48], [ 1.04, -0.16,  0.48],
+                [ 1.00, -0.40, -0.45], [ 1.00, -0.40,  0.45],
+                [-0.62, -0.40, -0.50], [-0.62, -0.40,  0.50],
+                [ 0.62, -0.40, -0.50], [ 0.62, -0.40,  0.50],
+                [-0.85,  0.04, -0.17], [-0.85,  0.04,  0.17],
+                [-0.42,  0.12, -0.21], [-0.42,  0.12,  0.21],
+                [ 0.19,  0.64, -0.06], [ 0.19,  0.64,  0.06],
+            ], dtype=np.float32)
+            edges = [
+                (0,1), (2,3), (4,5), (6,7), (8,9), (10,11), (12,13), (14,15), (16,17), (18,19), (20,21),
+                (0,2), (2,4), (4,6), (6,8), (8,10), (10,12), (12,14), (14,16), (16,18), (18,20),
+                (1,3), (3,5), (5,7), (7,9), (9,11), (11,13), (13,15), (15,17), (17,19), (19,21),
+                (0,22), (22,24), (24,20), (1,23), (23,25), (25,21),
+                (6,22), (8,22), (14,24), (16,24), (7,23), (9,23), (15,25), (17,25),
+                (26,27), (27,29), (29,28), (28,26), (10,30), (12,30), (11,31), (13,31), (30,31),
+                (8,12), (9,13), (10,14), (11,15)
+            ]
+            ang_car = ph * 1.35 + bass * br * 0.25
+            ca, sa = np.cos(ang_car), np.sin(ang_car)
+            pitch = 0.22
+            cp, sp = np.cos(pitch), np.sin(pitch)
+            scale_y = min((d_e - d_s) * 0.30, gh * 1.45)
+            scale_x = (gh - 4) * 0.85
+            pts_2d = []
+            for vx, vy, vz in verts:
+                rx = vx * ca - vz * sa
+                rz = vx * sa + vz * ca
+                ry = vy * cp - rz * sp
+                dz = vy * sp + rz * cp + 3.4
+                persp = 3.0 / max(1.4, dz)
+                py = cy_m + rx * scale_y * persp
+                px = cx_m + ry * scale_x * persp
+                pts_2d.append((py, px, dz))
+
+            def draw_aa_line(p0, p1, base_col):
+                y0, x0, z0 = p0; y1, x1, z1 = p1
+                z_avg = (z0 + z1) * 0.5
+                shade = float(np.clip(1.35 - (z_avg - 2.4) * 0.42, 0.32, 1.05))
+                col = base_col * shade
+                steps = max(int(max(abs(y1 - y0), abs(x1 - x0)) * 2.2), 2)
+                for st_i in range(steps + 1):
+                    t = st_i / float(steps)
+                    fy = y0 + (y1 - y0) * t
+                    fx = x0 + (x1 - x0) * t
+                    iy, ix = int(fy), int(fx)
+                    wy, wx = fy - iy, fx - ix
+                    for dy_a, w_y in ((0, 1.0 - wy), (1, wy)):
+                        for dx_a, w_x in ((0, 1.0 - wx), (1, wx)):
+                            yy, xx = iy + dy_a, ix + dx_a
+                            if d_s <= yy <= d_e and 1 <= xx < gh - 1:
+                                w = w_y * w_x
+                                if w > 0.12:
+                                    rgb[yy, xx] = np.maximum(rgb[yy, xx], col * w)
+
+            for idx_e, (i0, i1) in enumerate(edges):
+                c_line = vfd_hi if idx_e in (2, 4, 5, 6, 8, 9) else vfd_g
+                draw_aa_line(pts_2d[i0], pts_2d[i1], c_line)
+
+            # Увеличенные 3D-колёса с двойным ободом (шина + диск) и ступицей
+            wheels = [(-0.62, -0.36, -0.50), (-0.62, -0.36, 0.50), (0.62, -0.36, -0.50), (0.62, -0.36, 0.50)]
+            for wx, wy, wz in wheels:
+                rx = wx * ca - wz * sa
+                rz = wx * sa + wz * ca
+                ry = wy * cp - rz * sp
+                dz = wy * sp + rz * cp + 3.4
+                persp = 3.0 / max(1.4, dz)
+                py_c = cy_m + rx * scale_y * persp
+                px_c = cx_m + ry * scale_x * persp
+                w_shade = float(np.clip(1.35 - (dz - 2.4) * 0.42, 0.35, 1.05))
+                r_tire_y = 3.6 * abs(ca) + 1.4
+                r_tire_x = 3.8
+                for a_w in range(0, 360, 15):
+                    ar = np.deg2rad(a_w)
+                    wy_p = int(round(py_c + np.cos(ar) * r_tire_y))
+                    wx_p = int(round(px_c + np.sin(ar) * r_tire_x))
+                    if d_s <= wy_p <= d_e and 1 <= wx_p < gh - 1:
+                        rgb[wy_p, wx_p] = np.maximum(rgb[wy_p, wx_p], vfd_hi * w_shade)
+                    wy_in = int(round(py_c + np.cos(ar) * (r_tire_y * 0.55)))
+                    wx_in = int(round(px_c + np.sin(ar) * (r_tire_x * 0.55)))
+                    if d_s <= wy_in <= d_e and 1 <= wx_in < gh - 1:
+                        rgb[wy_in, wx_in] = np.maximum(rgb[wy_in, wx_in], vfd_g * w_shade)
+                iy_c, ix_c = int(round(py_c)), int(round(px_c))
+                if d_s <= iy_c <= d_e and 1 <= ix_c < gh - 1:
+                    rgb[iy_c, ix_c] = vfd_amb * w_shade
+
+            if bass * br > 0.35:
+                for hi_idx in (4, 5):
+                    hy, hx_p, _ = pts_2d[hi_idx]
+                    iy, ix = int(round(hy)), int(round(hx_p))
+                    if d_s <= iy <= d_e and 1 <= ix < gh - 1:
+                        rgb[iy, ix] = vfd_amb
+
+        c_s, c_e = s3 + 3, gw - 3
+        c_w = c_e - c_s
+        if c_w >= 40 and gh >= 16:
+            bx_y0, bx_y1 = c_s + 2, c_e - 2
+            bx_x0, bx_x1 = 3, gh - 3
+            rgb[bx_y0:bx_y1, bx_x0:bx_x1] = vfd_bg * 0.35
+            rgb[bx_y0:bx_y1, bx_x0] = rgb[bx_y0:bx_y1, bx_x1 - 1] = vfd_g * 0.85
+            rgb[bx_y0, bx_x0:bx_x1] = rgb[bx_y1 - 1, bx_x0:bx_x1] = vfd_g * 0.85
+
+            lt = _tm.localtime()
+            h1, h2 = lt.tm_hour // 10, lt.tm_hour % 10
+            m1, m2 = lt.tm_min // 10, lt.tm_min % 10
+
+            dw = max(8, (bx_y1 - bx_y0 - 16) // 4)
+            dh = max(12, bx_x1 - bx_x0 - 6)
+            xm = dh // 2
+
+            def draw_big_digit(y0, x0, d, col):
+                seg = DIGITS.get(d, DIGITS[0])
+                if seg[0]: rgb[y0:y0+dw, x0+dh-2:x0+dh] = col
+                if seg[1]: rgb[y0+dw-2:y0+dw, x0+xm:x0+dh] = col
+                if seg[2]: rgb[y0+dw-2:y0+dw, x0:x0+xm+1] = col
+                if seg[3]: rgb[y0:y0+dw, x0:x0+2] = col
+                if seg[4]: rgb[y0:y0+2, x0:x0+xm+1] = col
+                if seg[5]: rgb[y0:y0+2, x0+xm:x0+dh] = col
+                if seg[6]: rgb[y0:y0+dw, x0+xm-1:x0+xm+1] = col
+
+            tot_w = dw * 4 + 12
+            cy_start = (bx_y0 + bx_y1 - tot_w) // 2
+            cx_start = bx_x0 + 3
+            draw_big_digit(cy_start, cx_start, h1, vfd_hi)
+            draw_big_digit(cy_start + dw + 2, cx_start, h2, vfd_hi)
+            col_y = cy_start + dw * 2 + 5
+            if lt.tm_sec % 2 == 0:
+                rgb[col_y:col_y+2, cx_start + xm // 2:cx_start + xm // 2 + 2] = vfd_amb
+                rgb[col_y:col_y+2, cx_start + xm + xm // 2 - 1:cx_start + xm + xm // 2 + 1] = vfd_amb
+            draw_big_digit(col_y + 5, cx_start, m1, vfd_hi)
+            draw_big_digit(col_y + 5 + dw + 2, cx_start, m2, vfd_hi)
+
+        t_mask = np.zeros((gw, gh), dtype=np.float32)
+        overlay_oel_ticker(t_mask, now_m, cfg)
+        if np.any(t_mask > 0.01):
+            rgb[:, max(0, gh - 9):gh] *= 0.25
+            rgb[t_mask > 0.5] = vfd_amb
+        cmode = cfg.get("oel_color_mode", "orig")
+        if cmode != "orig":
+            lum = np.mean(rgb, axis=2, keepdims=True)
+            if cmode == "wallpaper": cr, cg, cb = r_m / 255.0, g_m / 255.0, b_m / 255.0
+            else:
+                hx = cfg.get("oel_custom_color", "#14ff6a").lstrip("#")
+                cr, cg, cb = int(hx[0:2], 16) / 255.0, int(hx[2:4], 16) / 255.0, int(hx[4:6], 16) / 255.0
+            rgb = lum * np.array([cr, cg, cb], dtype=np.float32)
+        u32 = ((np.clip(rgb[:, :, 0] * 255, 0, 255).astype(np.uint32) << 16) | (np.clip(rgb[:, :, 1] * 255, 0, 255).astype(np.uint32) << 8) | np.clip(rgb[:, :, 2] * 255, 0, 255).astype(np.uint32))
+        up = np.repeat(np.repeat(u32, px_sz, axis=0), px_sz, axis=1)
+        uh, uw = min(vis_H, up.shape[0]), min(W, up.shape[1])
+        fb[:uh, :uw] = up[:uh, :uw]
+        return
     if sc == "oel_hotline":
         rgb = np.zeros((gw, gh, 3), dtype=np.float32)
-        wh = int(gh * 0.22)
+        wh = int(gh * 0.24)
         sky_k = ("hm_sky", gw, gh, wh)
         if sky_k not in st:
             sk = np.zeros((gh, 3), dtype=np.float32)
@@ -59,9 +575,26 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
                     sk[x] = [0.96 * (1 - k) + 0.16 * k, 0.10 * (1 - k) + 0.02 * k, 0.52 * (1 - k) + 0.30 * k]
             st[sky_k] = sk
         rgb[:, wh:gh] = st[sky_k][wh:gh]
-        rgb[:, :wh] = [0.10, 0.01, 0.12]
-        rgb[:, wh] = [1.0, 0.30, 0.68]
-        off_b = int(ph * 16.0)
+
+        # Накопительная плавная фаза прокрутки, зависящая от басов и громкости звука
+        dt_hm = min(0.1, max(0.0, now_m - st.get("hm_last_t", now_m)))
+        st["hm_last_t"] = now_m
+        snd_boost = 0.45 + (bass * 1.45 + mid * 0.85) * br
+        st["hm_scroll"] = st.get("hm_scroll", 0.0) + dt_hm * snd_boost * float(cfg.get("oel_speed", 1.0))
+        hm_ph = st["hm_scroll"]
+
+        # Асфальтовая дорога на набережной + неоновый отбойник + бегущая разметка
+        rgb[:, :wh] = [0.07, 0.01, 0.10]
+        rgb[:, wh] = [1.0, 0.22, 0.68]
+        road_mid = max(2, wh // 2)
+        off_r = int(hm_ph * 95.0)
+        for ry in range(0, gw, 14):
+            dash_y = (ry - (off_r % 14))
+            if 0 <= dash_y < gw:
+                rgb[dash_y:min(gw, dash_y + 7), road_mid] = [1.0, 0.72, 0.18]
+
+        # Ночной город на заднем плане (ускоряется от звука)
+        off_b = int(hm_ph * 22.0)
         ib, cy = off_b // 16, -(off_b % 16)
         while cy < gw:
             bi = ib % 60
@@ -76,12 +609,11 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
                     for wx in range(wh + 2, wh + bh - 1, 2):
                         if st["win_mask"][bi, (wx - wh) % 16, (wy - cy) % 22]:
                             rgb[wy, wx] = neon
-                            rx = wh - 1 - (wx - wh) // 2
-                            if 0 <= rx < wh:
-                                rgb[wy, rx] = [neon[0] * 0.45, neon[1] * 0.45, neon[2] * 0.45]
             cy += bw + 1
             ib += 1
-        off_p = int(ph * 42.0)
+
+        # Пальмы вдоль набережной (ускоряются от звука)
+        off_p = int(hm_ph * 58.0)
         py = -(off_p % 58)
         dark = [0.03, 0.0, 0.05]
         while py < gw + 14:
@@ -98,14 +630,58 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
                     if 0 <= cy_top + dy < gw and wh <= ph_h + dx < gh:
                         rgb[cy_top + dy, ph_h + dx] = dark
             for side in (-1, 1):
-                for leaf in range(1, 11):
-                    ly = cy_top + side * leaf
-                    lx_up = ph_h + (2 if leaf < 5 else 1) - (leaf // 3)
-                    lx_dn = ph_h - (leaf // 2)
-                    for lx in (lx_up, lx_up - 1, lx_dn):
-                        if 0 <= ly < gw and wh <= lx < gh:
-                            rgb[ly, lx] = dark
+                for span in range(1, 10):
+                    ly = cy_top + side * span
+                    lx = ph_h + (1 if span <= 3 else (0 if span <= 5 else -(span - 5) // 2))
+                    if 0 <= ly < gw and wh <= lx < gh:
+                        rgb[ly, lx] = dark
+                        if lx - 1 >= wh:
+                            rgb[ly, lx - 1] = dark
             py += 58
+
+        # Спорткар Hotline Miami (белый DeLorean/Testarossa) едет по дороге слева направо
+        car_y = int(gw * 0.22 + np.sin(now_m * 2.2) * 6.0)
+        bounce = 1 if (bass * br > 0.55 and int(now_m * 14) % 2 == 0) else 0
+        cx0 = 2 + bounce
+        c_len = 26
+        if car_y + c_len + 10 < gw and cx0 + 7 < gh:
+            # Неоновая пурпурная подсветка днища
+            rgb[car_y - 2:car_y + c_len + 2, max(0, cx0 - 1)] = [1.0, 0.14, 0.72]
+            # Кузов спорткара (низкий клиновидный профиль 80-х)
+            c_body = [0.95, 0.94, 0.98]
+            c_shade = [0.70, 0.65, 0.82]
+            c_glass = [0.12, 0.88, 0.95]
+            # Нижняя часть кузова + пороги
+            rgb[car_y:car_y + c_len, cx0 + 1:cx0 + 4] = c_body
+            rgb[car_y + 1:car_y + c_len - 1, cx0 + 1] = c_shade
+            # Крыша и стойки (смещены ближе к задней части как у суперкара)
+            rgb[car_y + 5:car_y + 17, cx0 + 4:cx0 + 6] = c_body
+            # Бирюзовые тонированные стёкла
+            rgb[car_y + 6:car_y + 10, cx0 + 4:cx0 + 6] = c_glass
+            rgb[car_y + 13:car_y + 18, cx0 + 4:cx0 + 6] = c_glass
+            # Задний спойлер
+            rgb[car_y:car_y + 3, cx0 + 4:cx0 + 6] = [1.0, 0.18, 0.65]
+            # Колёса (чёрные шины с белыми дисками)
+            for wy_c in (car_y + 5, car_y + c_len - 6):
+                rgb[wy_c - 2:wy_c + 3, cx0:cx0 + 3] = [0.04, 0.02, 0.06]
+                rgb[wy_c - 1:wy_c + 2, cx0 + 1] = [0.85, 0.95, 1.0]
+            # Красные задние фонари и неоновый шлейф скорости
+            rgb[car_y - 1:car_y + 1, cx0 + 2:cx0 + 4] = [1.0, 0.12, 0.18]
+            trail_l = int(6 + (bass + mid) * br * 16)
+            for ti in range(1, trail_l):
+                if car_y - ti >= 0:
+                    fade = max(0.0, 1.0 - ti / float(trail_l))
+                    rgb[car_y - ti, cx0 + 1] = np.maximum(rgb[car_y - ti, cx0 + 1], [1.0 * fade, 0.16 * fade, 0.68 * fade])
+            # Яркий луч передних фар вперёд по дороге
+            beam_l = int(12 + bass * br * 14)
+            for bi_x in range(beam_l):
+                by = car_y + c_len + bi_x
+                if by < gw:
+                    fade = max(0.0, 1.0 - bi_x / float(beam_l))
+                    spread = 1 + bi_x // 7
+                    for bx in range(max(0, cx0 + 1 - spread // 2), min(wh + 1, cx0 + 3 + spread)):
+                        rgb[by, bx] = np.maximum(rgb[by, bx], [1.0 * fade * 0.85, 0.92 * fade * 0.85, 0.45 * fade * 0.85])
+
         t_mask = np.zeros((gw, gh), dtype=np.float32)
         overlay_oel_ticker(t_mask, now_m, cfg)
         if np.any(t_mask > 0.01):
