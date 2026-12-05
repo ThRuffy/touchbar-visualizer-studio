@@ -132,7 +132,7 @@ def toggle_preview():
 btn_prev_toggle = tk.Button(prev_hdr, text="👁 Скрыть превью", bg="#282c34", fg="#dcdfe4", relief="flat", padx=8, pady=2, command=toggle_preview)
 btn_prev_toggle.pack(side="right")
 
-LOCAL_VER = "1.3.4"
+LOCAL_VER = "1.3.5"
 
 def _spawn_3d_update_robot(remote_ver):
     if getattr(root, "_robot_shown", False):
@@ -604,6 +604,13 @@ srv_row = tk.Frame(settings_box, bg="#181a1f")
 srv_row.pack(fill="x", pady=(3, 0))
 srv_row.columnconfigure(0, weight=1, uniform="scol")
 srv_row.columnconfigure(1, weight=1, uniform="scol")
+
+def toggle_service():
+    act = subprocess.run(["systemctl", "is-active", "tb-visualizer.service"], capture_output=True, text=True).stdout.strip() == "active"
+    _sys_cmd("systemctl stop tb-visualizer.service" if act else "systemctl start tb-visualizer.service")
+
+def restart_service():
+    _sys_cmd("systemctl restart tb-visualizer.service")
 
 def _toggle_srv_and_refresh():
     toggle_service()

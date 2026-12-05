@@ -1,0 +1,11 @@
+[Unit]
+Description=Restart Touch Bar Visualizer after sleep/resume
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 6
+ExecStart=/usr/bin/systemctl restart tb-visualizer.service
+
+[Install]
+WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

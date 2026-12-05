@@ -1,3 +1,14 @@
+import os as _os_boot, time as _t_boot
+try:
+    _up_s = float(open("/proc/uptime").read().split()[0])
+    if _up_s < 25.0 and not _os_boot.path.exists("/dev/shm/tb_boot_restarted"):
+        open("/dev/shm/tb_boot_restarted", "w").write("1")
+        _t_boot.sleep(4.0)
+        _os_boot._exit(0)
+except Exception:
+    pass
+
+import select as _sel_tb
 #!/usr/bin/env python3
 import os, sys, time, json, fcntl, ctypes, signal, struct, colorsys, traceback, subprocess
 import numpy as np
@@ -348,7 +359,7 @@ def run_visualizer():
     last_gain = cfg.get("gain", 1.2)
     write_cava_conf(last_gain)
 
-    cmd = ["sudo", "-u", sudo_user, "env", f"XDG_RUNTIME_DIR=/run/user/{sudo_uid}", "cava", "-p", "/run/tb_cava.conf"] if sudo_user else ["cava", "-p", "/run/tb_cava.conf"]
+    cmd = ["sudo", "-u", sudo_user, "env", f"XDG_RUNTIME_DIR=/run/user/{sudo_uid}", "stdbuf", "-o0", "cava", "-p", "/run/tb_cava.conf"] if sudo_user else ["stdbuf", "-o0", "cava", "-p", "/run/tb_cava.conf"]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 
     def cleanup(*_):
@@ -371,10 +382,30 @@ def run_visualizer():
     last_cfg_check, noctalia_hex = 0.0, "#00e5ff"
 
     while True:
-        raw_bytes = proc.stdout.read(BARS)
-        if not raw_bytes or len(raw_bytes) < BARS:
-            time.sleep(0.05)
+        _p_fd = proc.stdout.fileno()
+        try:
+            os.set_blocking(_p_fd, False)
+        except Exception:
+            pass
+        _rdy, _, _ = _sel_tb.select([_p_fd], [], [], 3.5)
+        if not _rdy:
+            try: proc.kill()
+            except Exception: pass
+            os._exit(0)
+        _chunks = []
+        while True:
+            try:
+                _c = os.read(_p_fd, 65536)
+                if not _c:
+                    break
+                _chunks.append(_c)
+            except BlockingIOError:
+                break
+        _buf_all = b"".join(_chunks)
+        if len(_buf_all) < BARS:
+            time.sleep(0.005)
             continue
+        raw_bytes = _buf_all[-BARS:]
 
         now_m = time.monotonic()
         if now_m - last_cfg_check > 0.25:
@@ -387,6 +418,14 @@ def run_visualizer():
             if cfg.get("use_noctalia", True):
                 noctalia_hex = get_noctalia_color(cfg.get("color", "#00e5ff"))
 
+        _cur_wall = time.time()
+        _prev_wall = globals().get("_last_wall_t", _cur_wall)
+        globals()["_last_wall_t"] = _cur_wall
+        if abs(_cur_wall - _prev_wall) > 4.0:
+            try: proc.kill()
+            except Exception: pass
+            time.sleep(5.5)
+            os._exit(0)
         vals = np.frombuffer(raw_bytes, dtype=np.uint8).astype(np.float32)
         _now_snd = time.monotonic()
         if float(np.max(vals)) > 3.0:

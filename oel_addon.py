@@ -1,3 +1,33 @@
+import threading as _th_oel
+
+_OEL_TRACK_CACHE = {"title": "1. CRUSHER-P - ECHO (3:50)", "sec": 0.0, "ts": 0.0}
+
+def _oel_bg_playerctl_loop():
+    import time as _t, os as _os, pwd as _pwd, subprocess as _sp
+    while True:
+        try:
+            for p in _pwd.getpwall():
+                if 1000 <= p.pw_uid < 60000 and _os.path.exists(f"/run/user/{p.pw_uid}/bus"):
+                    out_w = _sp.check_output(
+                        ["runuser", "-u", p.pw_name, "--", "env",
+                         f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{p.pw_uid}/bus",
+                         "playerctl", "metadata", "--format", "{{title}} - {{artist}}|{{position}}"],
+                        stderr=_sp.DEVNULL, timeout=0.4
+                    ).decode("utf-8", "ignore").strip()
+                    if out_w and "|" in out_w:
+                        t_part, p_part = out_w.split("|", 1)
+                        if t_part.strip(" -"):
+                            _OEL_TRACK_CACHE["title"] = t_part.strip(" -").upper()
+                        if p_part.strip().isdigit():
+                            _OEL_TRACK_CACHE["sec"] = int(p_part.strip()) / 1_000_000.0
+                            _OEL_TRACK_CACHE["ts"] = _t.monotonic()
+                    break
+        except Exception:
+            pass
+        _t.sleep(1.5)
+
+_th_oel.Thread(target=_oel_bg_playerctl_loop, daemon=True).start()
+
 from oel_custom import render_custom_oel
 from oel_ticker import overlay_oel_ticker
 import numpy as np
@@ -73,25 +103,10 @@ def render_pioneer_oel(fb, vis_H, mode_name, vals, now_m, cfg, r_m, g_m, b_m, W,
         if is_play:
             st["wa_sec"] = st.get("wa_sec", 0.0) + dt_w
 
-        if now_m - st.get("wa_poll", 0.0) > 1.5:
-            st["wa_poll"] = now_m
-            try:
-                for p in _pwd.getpwall():
-                    if 1000 <= p.pw_uid < 60000 and _os.path.exists(f"/run/user/{p.pw_uid}/bus"):
-                        out_w = _sp.check_output(
-                            ["su", "-s", "/bin/sh", p.pw_name, "-c",
-                             f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{p.pw_uid}/bus playerctl metadata --format '{{{{title}}}} - {{{{artist}}}}|{{{{position}}}}'"],
-                            stderr=_sp.DEVNULL, timeout=0.2
-                        ).decode("utf-8", "ignore").strip()
-                        if out_w and "|" in out_w:
-                            t_part, p_part = out_w.split("|", 1)
-                            if t_part.strip(" -"):
-                                st["wa_title"] = t_part.strip(" -").upper()
-                            if p_part.strip().isdigit():
-                                st["wa_sec"] = int(p_part.strip()) / 1_000_000.0
-                        break
-            except Exception:
-                pass
+        if _OEL_TRACK_CACHE["title"]:
+            st["wa_title"] = _OEL_TRACK_CACHE["title"]
+        if _OEL_TRACK_CACHE["ts"] > 0 and now_m - _OEL_TRACK_CACHE["ts"] < 2.0:
+            st["wa_sec"] = _OEL_TRACK_CACHE["sec"] + (now_m - _OEL_TRACK_CACHE["ts"])
 
         s1, s2 = int(gw * 0.34), int(gw * 0.71)
         top_y = gh - 5 if gh > 14 else gh - 2
