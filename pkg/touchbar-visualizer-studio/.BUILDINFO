@@ -1,11 +1,11 @@
 format = 2
 pkgname = touchbar-visualizer-studio
 pkgbase = touchbar-visualizer-studio
-pkgver = 1.3.5-1
+pkgver = 1.3.6-1
 pkgarch = x86_64
-pkgbuild_sha256sum = 0aea9f16c53cc8c676fc5111b63daf59e244f61804054fee642f30c8c18b1d63
+pkgbuild_sha256sum = 12247f596bad2f081818a8a6f9532d66cec924c9e5503d9fbbd65a49cdd22295
 packager = Unknown Packager
-builddate = 1796591999
+builddate = 1796592244
 builddir = /home/qwlff/tb-github
 startdir = /home/qwlff/tb-github
 buildtool = makepkg

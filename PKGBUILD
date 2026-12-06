@@ -1,5 +1,5 @@
 pkgname=touchbar-visualizer-studio
-pkgver=1.3.5
+pkgver=1.3.6
 pkgrel=1
 pkgdesc="Real-time Apple Touch Bar audio visualizer (10 modes, FL Studio, VFD) and touch gesture controller"
 arch=('x86_64')
