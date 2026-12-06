@@ -7,12 +7,12 @@ url="https://github.com"
 license=('MIT')
 depends=('python' 'tk' 'python-numpy' 'cava' 'python-evdev' 'playerctl' 'wireplumber')
 source=('tb-visualizer.py' 'oel_addon.py' 'oel_ticker.py' 'oel_custom.py' 'tb-visualizer-resume' 'tb-gui.py' 'tb-visualizer.service' 'touchbar-visualizer.desktop' 'tb-repair' 'touchbar-visualizer.hook')
-sha256sums=('d83753813376a620b7cfa40994229c7990f4bb77e633279b55c6b31a203d2461'
-            'f2f51d02a29dc30b63d4c02506996fb6e077d9c1b1031a93117f945e8df21435'
+sha256sums=('082cb95a22a838031b9973cec943cc2958dccd16dd16960af990ae61f9800976'
+            '97f3d7e0d2d39d5add4dc4ad067fc450ba6a751328338856ca7f9adbee3b86da'
             'ea3262898699669ba20b91bcc59030954b6013fa4beeb098fd3a045936ebd666'
             'e4106665791400cbe5e24f680faf6c38986d9aded26dde9e4f4798ddd8c17005'
             'b6ed7245a088c3dec41bf6b0cc8154df8bb824cad04b0e3fbf6bc3198876e29d'
-            'ac91c7ebb447deafb2d4b0fc5cc3f1ed5b686616dc4602d044187be2f40abb96'
+            '5cfb0cd04f1c8fb51e69dadae3d8f27d3c2e6273e5a3ec8dbf590d15f89de975'
             '40473d1d6c29e7a1dd05b0b90da8933041bedf01b21eeb4e1800e10a61cb0da4'
             'e2a7d09837a9e45a62b9cc5958aa363245cb570e65b3975af6db1b356fd474f2'
             '147d38f0c1153ea66b798c1c25d10ea4691e5bcb129d3d290e753e5aad7a173e'
