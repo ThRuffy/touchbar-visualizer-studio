@@ -22,15 +22,18 @@ MODES = [
     ("oel_winamp", "Winamp Classic (2.9 / Спектроанализатор + EQ)"),
     ("oel_hotline", "Hotline Miami (пальмы, город и спорткар)"),
     ("fl_studio", "FL Studio (Таймер + Осциллограмма + Peak Meter)"),
+    ("cyber_matrix", "Cyber Matrix (цифровой дождь от басов)"),
+    
     ("bars", "Классические столбики"),
     ("mirror_bars", "Симметричные столбики (от центра)"),
     ("segments", "Сегментированные блоки (Hi-Fi)"),
+    ("synthwave", "Retro Synthwave (ретро-сетка 80-х)"),
     ("fire_bars", "Fire Equalizer (огненный тепловой спектр)"),
     ("smooth_wave", "Гладкая волна (непрерывная линия)"),
     ("neon_pulse", "Neon Pulse (волна с зеркальным отражением)"),
     ("center_wave", "Волна от центра (звуковая дорожка)"),
-    ("synthwave", "Retro Synthwave (ретро-сетка 80-х)"),
-    ("cyber_matrix", "Cyber Matrix (цифровой дождь от басов)"),
+    
+    
     ("oel_sysmon", "Системный монитор MacBook (CPU / RAM / TEMP / BAT)"),
     ("touchbar_classic", "Классический Touch Bar (Control Strip + F1–F12 + Esc)"),
 ]
@@ -308,9 +311,8 @@ def on_change(*_):
     if "apply_ui_theme" in globals(): apply_ui_theme()
 
 CATEGORY_HEADERS = {
-    "oel_studio": "── Ретро-техника и авто 80-х ──",
+    "oel_studio": "── Ретро ──",
     "fl_studio": "── Эквалайзеры и волны ──",
-    "synthwave": "── Киберпанк и матрица ──",
     "oel_sysmon": "── Системная панель ──",
 }
 
@@ -636,7 +638,7 @@ def _refresh_fix_btns():
     btn_auto.config(text=f"Автозагрузка: {'ВКЛ' if en else 'ВЫКЛ'}", fg="#55ff88" if en else "#ff6666")
     btn_sleep.config(text=f"Фикс сна T1/T2: {'ВКЛ' if sl else 'ВЫКЛ'}", fg="#55ff88" if sl else "#ff6666")
     btn_wd.config(text=f"Watchdog сбоев: {'ВКЛ' if wd else 'ВЫКЛ'}", fg="#55ff88" if wd else "#ff6666")
-    btn_fps.config(text=f"⚡ {'Эконом (30 FPS)' if fps_v <= 30 else 'Макс. (60 FPS)'}", fg="#ffdd55" if fps_v <= 30 else "#55ccff")
+    btn_fps.config(text=f"⚡ {'Эконом (30 FPS)' if fps_v <= 30 else 'Лок 60 FPS'}", fg="#ffdd55" if fps_v <= 30 else "#55ccff")
     _is_xp = bool(retro_xp_var.get()) if "retro_xp_var" in globals() else False
     lbl_srv_status.config(
         text="● Служба активна" if act else "● Служба остановлена",
