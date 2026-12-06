@@ -5,14 +5,7 @@ pkgdesc="Real-time Apple Touch Bar audio visualizer (10 modes, FL Studio, VFD) a
 arch=('x86_64')
 url="https://github.com"
 license=('MIT')
-depends=('python' 'tk')
-optdepends=(
-    'cava: аудио-анализатор спектра в реальном времени'
-    'python-numpy: матричный рендеринг графики'
-    'python-evdev: свайп громкости и сенсорные кнопки'
-    'playerctl: управление плеером и таймер трека'
-    'wireplumber: регулировка громкости свайпом'
-)
+depends=('python' 'tk' 'python-numpy' 'cava' 'python-evdev' 'playerctl' 'wireplumber')
 source=('tb-visualizer.py' 'oel_addon.py' 'oel_ticker.py' 'oel_custom.py' 'tb-visualizer-resume' 'tb-gui.py' 'tb-visualizer.service' 'touchbar-visualizer.desktop' 'tb-repair' 'touchbar-visualizer.hook')
 sha256sums=('d83753813376a620b7cfa40994229c7990f4bb77e633279b55c6b31a203d2461'
             'f2f51d02a29dc30b63d4c02506996fb6e077d9c1b1031a93117f945e8df21435'
