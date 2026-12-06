@@ -6,9 +6,9 @@ xdata = pkgtype=pkg
 pkgver = 1.3.5-1
 pkgdesc = Real-time Apple Touch Bar audio visualizer (10 modes, FL Studio, VFD) and touch gesture controller
 url = https://github.com
-builddate = 1796465834
+builddate = 1796591999
 packager = Unknown Packager
-size = 108234
+size = 154914
 arch = x86_64
 license = MIT
 depend = python

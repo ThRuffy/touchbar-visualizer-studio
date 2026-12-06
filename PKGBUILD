@@ -26,6 +26,10 @@ sha256sums=('d83753813376a620b7cfa40994229c7990f4bb77e633279b55c6b31a203d2461'
             '5b3f02fc8010d431753fd88e06e7230e01f53981033ca0afd4a283cf1fca160e')
 
 package() {
+    install -Dm644 "$srcdir/oel_addon.py" "$pkgdir/usr/lib/touchbar-visualizer/oel_addon.py"
+    install -Dm644 "$srcdir/oel_ticker.py" "$pkgdir/usr/lib/touchbar-visualizer/oel_ticker.py"
+    install -Dm644 "$srcdir/oel_custom.py" "$pkgdir/usr/lib/touchbar-visualizer/oel_custom.py"
+    install -Dm755 "$srcdir/tb-visualizer-resume" "$pkgdir/usr/lib/touchbar-visualizer/tb-visualizer-resume"
     install -Dm755 "$srcdir/tb-visualizer.py" "$pkgdir/usr/lib/touchbar-visualizer/tb-visualizer.py"
     install -Dm755 "$srcdir/tb-gui.py" "$pkgdir/usr/lib/touchbar-visualizer/tb-gui.py"
     install -Dm755 "$srcdir/tb-repair" "$pkgdir/usr/bin/tb-repair"
