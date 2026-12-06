@@ -139,7 +139,7 @@ def toggle_preview():
 btn_prev_toggle = tk.Button(prev_hdr, text="👁 Скрыть превью", bg="#282c34", fg="#dcdfe4", relief="flat", padx=8, pady=2, command=toggle_preview)
 btn_prev_toggle.pack(side="right")
 
-LOCAL_VER = "1.3.6-a-a"
+LOCAL_VER = "1.3.6-b-a"
 
 def _spawn_3d_update_robot(remote_ver):
     if getattr(root, "_robot_shown", False):
