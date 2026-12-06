@@ -139,7 +139,7 @@ def toggle_preview():
 btn_prev_toggle = tk.Button(prev_hdr, text="👁 Скрыть превью", bg="#282c34", fg="#dcdfe4", relief="flat", padx=8, pady=2, command=toggle_preview)
 btn_prev_toggle.pack(side="right")
 
-LOCAL_VER = "1.3.6-a"
+LOCAL_VER = "1.3.6-a-a"
 
 def _spawn_3d_update_robot(remote_ver):
     if getattr(root, "_robot_shown", False):
@@ -892,6 +892,37 @@ tint_row = tk.Frame(pnl_old_disp, bg="#181a1f")
 tint_row.pack(fill="x", pady=(4, 0))
 for t_val, t_lbl in [("vfd_green", "VFD Зелёный"), ("amber", "Янтарный"), ("lcd_blue", "LCD Синий"), ("graphite", "Графит")]:
     tk.Radiobutton(tint_row, text=t_lbl, variable=old_tint_var, value=t_val, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(side="left", padx=(0, 6))
+
+pnl_classic = tk.LabelFrame(dyn_container, text=" КЛАССИЧЕСКИЙ TOUCH BAR ", bg="#181a1f", fg="#61afef", padx=8, pady=6)
+tb_fn_var = tk.BooleanVar(value=bool(cfg.get("tb_fn_layer", False)))
+def _on_tb_fn_chg():
+    cfg["tb_fn_layer"] = bool(tb_fn_var.get())
+    save_cfg(cfg)
+tk.Label(pnl_classic, text="Активная раскладка клавиш:", bg="#181a1f", fg="#abb2bf").pack(anchor="w", pady=(0, 3))
+tk.Radiobutton(pnl_classic, text="Control Strip (Яркость, Подсветка, Медиа, Звук + Esc)", variable=tb_fn_var, value=False, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=_on_tb_fn_chg).pack(anchor="w", pady=1)
+tk.Radiobutton(pnl_classic, text="Функциональные клавиши (F1 – F12 + Esc)", variable=tb_fn_var, value=True, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=_on_tb_fn_chg).pack(anchor="w", pady=1)
+tk.Label(pnl_classic, text="Нажатие на плитку fn на Touch Bar мгновенно переключает раскладки.", bg="#181a1f", fg="#7f848e", wraplength=340, justify="left").pack(anchor="w", pady=(8, 2))
+
+pnl_retro_sub = tk.LabelFrame(dyn_container, text=" ПАРАМЕТРЫ РЕТРО-СЦЕНЫ ", bg="#181a1f", fg="#00e5ff", padx=8, pady=6)
+tk.Label(pnl_retro_sub, text="Цветовая схема:", bg="#181a1f", fg="#abb2bf").pack(anchor="w")
+r_col_row = tk.Frame(pnl_retro_sub, bg="#181a1f")
+r_col_row.pack(fill="x", pady=(2, 6))
+for cv, cl in [("orig", "Оригинал"), ("wallpaper", "Цвет обоев"), ("custom", "Свой цвет")]:
+    tk.Radiobutton(r_col_row, text=cl, variable=oel_cmode_var, value=cv, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(side="left", padx=(0, 8))
+make_stepper(pnl_retro_sub, "Скорость анимации:", oel_spd_var, 0.2, 3.0, 0.1, is_int=False)
+make_stepper(pnl_retro_sub, "Реакция на басы (0 = автономно):", oel_bass_var, 0.0, 2.5, 0.1, is_int=False)
+tk.Label(pnl_retro_sub, text="Бегущая строка трека:", bg="#181a1f", fg="#abb2bf").pack(anchor="w", pady=(4, 0))
+r_tk_row = tk.Frame(pnl_retro_sub, bg="#181a1f")
+r_tk_row.pack(fill="x", pady=(2, 4))
+for tv, tl in [("always", "Всегда"), ("on_change", "При смене трека"), ("off", "Выкл.")]:
+    tk.Radiobutton(r_tk_row, text=tl, variable=oel_tmode_var, value=tv, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", command=on_change).pack(side="left", padx=(0, 8))
+make_stepper(pnl_retro_sub, "Скорость бегущей строки:", oel_tspd_var, 8.0, 50.0, 2.0, is_int=False)
+
+pnl_sysmon_info = tk.LabelFrame(dyn_container, text=" СИСТЕМНЫЙ МОНИТОР ", bg="#181a1f", fg="#56b6c2", padx=8, pady=6)
+tk.Label(pnl_sysmon_info, text="Отображает загрузку CPU по ядрам, частоту, занятую память RAM, температуру датчиков и заряд аккумулятора в реальном времени.", bg="#181a1f", fg="#abb2bf", wraplength=340, justify="left").pack(anchor="w", pady=2)
+
+pnl_sw_gap = tk.Frame(dyn_container, bg="#181a1f")
+make_stepper(pnl_sw_gap, "Зазор между полосками (px):", gap_var, 1, 14, 1, is_int=True)
 
 pnl_classic = tk.LabelFrame(dyn_container, text=" КЛАССИЧЕСКИЙ TOUCH BAR ", bg="#181a1f", fg="#61afef", padx=8, pady=6)
 tb_fn_var = tk.BooleanVar(value=bool(cfg.get("tb_fn_layer", False)))
