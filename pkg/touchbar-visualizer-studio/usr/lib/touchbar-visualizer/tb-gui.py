@@ -1101,4 +1101,65 @@ if VIRTUAL_MODE:
     _v_proc = subprocess.Popen(["/usr/bin/python3", "/usr/lib/touchbar-visualizer/tb-visualizer.py", "--virtual"])
     _atexit_v.register(lambda: _v_proc.terminate() if _v_proc.poll() is None else None)
 
+
+hide_delay_var = tk.IntVar(value=int(_cfg_cur.get("hide_btns_delay", 10)))
+tb_fn_var = tk.BooleanVar(value=bool(_cfg_cur.get("tb_fn_layer", False)))
+
+_prev_wrap = globals()["on_change"]
+def _on_change_v2(*a):
+    _prev_wrap(*a)
+    try:
+        p_c = "/var/lib/touchbar-visualizer/config.json"
+        d_c = json.loads(open(p_c, encoding="utf-8").read()) if os.path.exists(p_c) else {}
+        d_c["hide_btns_delay"] = int(hide_delay_var.get())
+        d_c["tb_fn_layer"] = bool(tb_fn_var.get())
+        open(p_c, "w", encoding="utf-8").write(json.dumps(d_c, indent=2, ensure_ascii=False))
+    except Exception:
+        pass
+globals()["on_change"] = _on_change_v2
+
+if _s_box is not None:
+    _b_bat2 = _find_w(_s_box, tk.Checkbutton, "Авто эко лок 30 FPS")
+    _xp_w2 = _find_w(_s_box, tk.Checkbutton, "Ретро-интерфейс")
+    if _b_bat2 is not None and _xp_w2 is not None:
+        _b_bat2.pack_forget()
+        _b_bat2.pack(anchor="w", pady=(2, 4), before=_xp_w2)
+
+row_hd = tk.Frame(oled_box, bg="#181a1f")
+tk.Label(row_hd, text="Скрывать кнопки через (сек):", bg="#181a1f", fg="#abb2bf", anchor="w").pack(side="left")
+def _adj_hd(d):
+    v = max(2, min(60, int(hide_delay_var.get()) + d))
+    hide_delay_var.set(v)
+    lbl_hd_val.config(text=f"{v}с")
+    _on_change_v2()
+tk.Button(row_hd, text="+", bg="#282c34", fg="#dcdfe4", relief="flat", width=2, command=lambda: _adj_hd(1)).pack(side="right", padx=(2, 0))
+lbl_hd_val = tk.Label(row_hd, text=f"{hide_delay_var.get()}с", bg="#181a1f", fg="#61afef", width=4)
+lbl_hd_val.pack(side="right", padx=2)
+tk.Button(row_hd, text="−", bg="#282c34", fg="#dcdfe4", relief="flat", width=2, command=lambda: _adj_hd(-1)).pack(side="right", padx=(0, 2))
+
+def _sync_ah_vis(*a):
+    if auto_hide_var.get():
+        row_hd.pack(fill="x", pady=(1, 3))
+    else:
+        row_hd.pack_forget()
+auto_hide_var.trace_add("write", _sync_ah_vis)
+_sync_ah_vis()
+
+_orig_upd_p = globals().get("update_mode_params")
+def _upd_params_v2(*a):
+    if callable(_orig_upd_p):
+        _orig_upd_p(*a)
+    try:
+        if mode_var.get() == "touchbar_classic":
+            for w in params_inner.winfo_children():
+                w.destroy()
+            tk.Label(params_inner, text="КЛАССИЧЕСКИЙ TOUCH BAR", bg="#181a1f", fg="#61afef", font=("Sans", 9, "bold"), anchor="w").pack(fill="x", pady=(2, 6))
+            tk.Label(params_inner, text="Активная раскладка клавиш:", bg="#181a1f", fg="#abb2bf", anchor="w").pack(fill="x", pady=(0, 2))
+            tk.Radiobutton(params_inner, text="Control Strip (Яркость, Подсветка, Медиа, Звук + Esc)", variable=tb_fn_var, value=False, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", command=_on_change_v2).pack(anchor="w", pady=1)
+            tk.Radiobutton(params_inner, text="Функциональные клавиши (F1 – F12 + Esc)", variable=tb_fn_var, value=True, bg="#181a1f", fg="#dcdfe4", selectcolor="#282c34", activebackground="#21252b", activeforeground="white", command=_on_change_v2).pack(anchor="w", pady=1)
+            tk.Label(params_inner, text="Нажатие на плитку fn на Touch Bar мгновенно переключает раскладки.", bg="#181a1f", fg="#7f848e", wraplength=340, justify="left", anchor="w").pack(fill="x", pady=(8, 2))
+    except Exception:
+        pass
+globals()["update_mode_params"] = _upd_params_v2
+
 root.mainloop()
